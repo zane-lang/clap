@@ -17,10 +17,10 @@ The first version supports one main audio input port and one main audio output p
 | --- | --- |
 | How does a plugin name its types? | `clap` is a parameterized package, `clap<App, Dsp, Info, Params>` ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §2.6) |
 | Where do the types that a plugin's own code names live? | In `clapinfo`, a plain package, because the plugin's library cannot import an instance of `clap` that takes its own types (§4) |
-| How does the host learn the parameters? | `Info():parameters()` returns a `List<clapinfo$Parameter>`; a `Params` value reads and writes a value by parameter ID (§3.4) |
+| How does the host get the parameter list? | `Info():parameters()` returns a `List<clapinfo$Parameter>`; a `Params` value reads and writes a value by parameter ID (§3.4) |
 | What does a saved project hold? | The `Params` value alone, through `params:save()` and `Params.load(bytes)` (§9) |
 | How does the GUI draw? | The app's `frame` method returns a `gui$Drawn`, and clap draws it into the host's window with tessera's renderer (§8) |
-| How many frame exports? | One. The host's timer calls it with every event since the last call, and the app caches whatever it wants to (§8.2) |
+| How many frame exports? | One. The host's timer calls it with every event since the last call, and the app caches any state it needs between calls (§8.2) |
 | Who reports GUI changes to the host? | clap, by comparing the GUI's parameter requests across blocks (§7.2) |
 | How does automation stay sample-accurate? | clap splits each block at every parameter event (§6.2) |
 
@@ -101,7 +101,7 @@ A `clapinfo$Block` is one part of a host's audio block:
 - `input`, the main input port's samples as one `List<F32>`, the channels one after another;
 - `notes`, the note events of the part, each a `clapinfo$Note` with its sample position inside the part.
 
-A `clapinfo$Note` holds the event's kind (`on`, `off` or `choke`), its sample position, its key, its channel and its velocity.
+A `clapinfo$Note` holds the note event type (`on`, `off` or `choke`), its sample position, its key, its channel and its velocity.
 
 `render` returns the output port's samples in the same layout: one `List<F32>`, the channels one after another. The samples stay 32-bit floats, as the host passes them, so clap copies them without converting.
 
