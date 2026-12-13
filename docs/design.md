@@ -15,9 +15,9 @@ The first version supports one main audio input port and one main audio output p
 
 | Question | Decision |
 | --- | --- |
-| How does a plugin name its types? | `clap` is a parameterized package, `clap<App, Dsp, Info, Params>` ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §2.6) |
+| How does a plugin name its types? | `clap` is a parameterized package, `clap[App, Dsp, Info, Params]` ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §2.6) |
 | Where do the types that a plugin's own code names live? | In `clapinfo`, a plain package, because the plugin's library cannot import an instance of `clap` that takes its own types (§4) |
-| How does the host get the parameter list? | `Info():parameters()` returns a `List<clapinfo$Parameter>`; a `Params` value reads and writes a value by parameter ID (§3.4) |
+| How does the host get the parameter list? | `Info():parameters()` returns a `List[clapinfo$Parameter]`; a `Params` value reads and writes a value by parameter ID (§3.4) |
 | What does a saved project hold? | The `Params` value alone, through `params:save()` and `Params.load(bytes)` (§9) |
 | How does the GUI draw? | The app's `frame` method returns a `gui$Drawn`, and clap draws it into the host's window with tessera's renderer (§8) |
 | How many frame exports? | One. The host's timer calls it with every event since the last call, and the app caches any state it needs between calls (§8.2) |
@@ -50,7 +50,7 @@ The DSP type renders audio on the host's audio thread.
 | `Dsp(rate Float, maxFrames Int, request Params)` | The host activates the plugin, with the sample rate, the largest block size, and the GUI's current request |
 | `Unit follow(this Dsp, request Params) mut` | At the start of a block, when the GUI's request has changed since the last block (§7.2) |
 | `Unit automate(this Dsp, id Int, value Float) mut` | At a parameter event from the host, at its sample position in the block (§6.2) |
-| `List<F32> render(this Dsp, block clapinfo$Block) mut` | For each part of a block between parameter events (§6.2) |
+| `List[F32] render(this Dsp, block clapinfo$Block) mut` | For each part of a block between parameter events (§6.2) |
 | `Params params(this Dsp)` | At the end of each block, to read the values the DSP uses (§7.1) |
 
 ### 3.3 `Info`
@@ -61,7 +61,7 @@ The info type describes the plugin. clap constructs it on the host's main thread
 | --- | --- |
 | `Info()` | The info value |
 | `clapinfo$Descriptor descriptor(this Info)` | The plugin's ID, name, vendor, version, features, ports and window size (§4.1) |
-| `List<clapinfo$Parameter> parameters(this Info)` | The plugin's parameters, in the order the host lists them (§4.2) |
+| `List[clapinfo$Parameter] parameters(this Info)` | The plugin's parameters, in the order the host lists them (§4.2) |
 
 ### 3.4 `Params`
 
@@ -72,19 +72,19 @@ The parameter type is a flat value with one field for each parameter. The GUI an
 | `Params()` | Makes the default values |
 | `Float value(this Params, id Int)` | Reads the value of the parameter with the ID `id` |
 | `Unit set(this Params, id Int, value Float) mut` | Writes the value of the parameter with the ID `id` |
-| `List<U8> save(this Params)` | Encodes the values for a saved project (§9) |
-| `Params.load(bytes List<U8>)` | Decodes saved values (§9) |
+| `List[U8] save(this Params)` | Encodes the values for a saved project (§9) |
+| `Params.load(bytes List[U8])` | Decodes saved values (§9) |
 
 ## 4. The `clapinfo` package
 
-A plugin's library, `synth` in the examples, names the types its verbs take and return. It cannot import `clap`: every import of a parameterized package writes the package's full argument list ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §3.10), and the only list that makes sense, `clap<synth$Synth, ...>`, names `synth`'s own types, so `synth` and `clap` would import each other. Every type that both sides name therefore lives in `clapinfo`, which takes no parameters and which both `synth` and `clap` import.
+A plugin's library, `synth` in the examples, names the types its verbs take and return. It cannot import `clap`: every import of a parameterized package writes the package's full argument list ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §3.10), and the only list that makes sense, `clap[synth$Synth, ...]`, names `synth`'s own types, so `synth` and `clap` would import each other. Every type that both sides name therefore lives in `clapinfo`, which takes no parameters and which both `synth` and `clap` import.
 
 ### 4.1 `clapinfo$Descriptor`
 
 A value struct with the plugin's fixed facts:
 
 - `id`, `name`, `vendor`, `url`, `version` and `description`, each a `String`;
-- `features`, a `List<String>` of CLAP feature names such as `"instrument"` and `"synthesizer"`;
+- `features`, a `List[String]` of CLAP feature names such as `"instrument"` and `"synthesizer"`;
 - `inputs` and `outputs`, the channel counts of the main audio ports, where `0` means that the plugin has no such port;
 - `width`, `height` and `resizable`, the window's default size in logical pixels (`gui$Px`) and whether the host may resize it.
 
@@ -98,19 +98,19 @@ A `clapinfo$Block` is one part of a host's audio block:
 
 - `frames`, the number of sample frames in the part;
 - `channels`, the main input port's channel count;
-- `input`, the main input port's samples as one `List<F32>`, the channels one after another;
+- `input`, the main input port's samples as one `List[F32]`, the channels one after another;
 - `notes`, the note events of the part, each a `clapinfo$Note` with its sample position inside the part.
 
 A `clapinfo$Note` holds the note event type (`on`, `off` or `choke`), its sample position, its key, its channel and its velocity.
 
-`render` returns the output port's samples in the same layout: one `List<F32>`, the channels one after another. The samples stay 32-bit floats, as the host passes them, so clap copies them without converting.
+`render` returns the output port's samples in the same layout: one `List[F32]`, the channels one after another. The samples stay 32-bit floats, as the host passes them, so clap copies them without converting.
 
 ## 5. Objects and threads
 
 clap keeps a plugin instance in two C-held objects ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §8.5), one for each of the host's threads:
 
 ```zane
-package clap<App Type, Dsp Type, Info Type, Params Type>;
+package clap[App Type, Dsp Type, Info Type, Params Type];
 
 type Instance = #struct {
     app App;
@@ -249,7 +249,7 @@ Every step waits on language features that the specification defines and the com
 
 | Feature | Needed for | Spec home |
 | --- | --- | --- |
-| Parameterized packages | `clap<App, Dsp, Info, Params>` | [`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §2.6 |
+| Parameterized packages | `clap[App, Dsp, Info, Params]` | [`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §2.6 |
 | Veiled values | Calling the four types' verbs inside `clap` | [`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.8 |
 | Plugin packages, exported lambdas and C-held objects | Every export | [`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §8 |
 | Several calls on C-held objects at once | The main thread and the audio thread calling one instance | [`concurrency.md`](https://github.com/zane-lang/spec/blob/main/spec/concurrency.md) §4.7 |

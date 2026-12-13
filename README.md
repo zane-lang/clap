@@ -7,14 +7,14 @@ package synthclap;
 
 import synth;
 
-export clap<synth$Synth, synth$Dsp, synth$SynthInfo, synth$Params>;
+export clap[synth$Synth, synth$Dsp, synth$SynthInfo, synth$Params];
 ```
 
 The repository holds two library packages:
 
 | Package | Contents |
 | --- | --- |
-| `clap` | The parameterized package `clap<App, Dsp, Info, Params>`: its exported lambdas, the C code that implements the CLAP interface, and the code that runs a [tessera](https://github.com/zane-lang/tessera) app inside the host's window |
+| `clap` | The parameterized package `clap[App, Dsp, Info, Params]`: its exported lambdas, the C code that implements the CLAP interface, and the code that runs a [tessera](https://github.com/zane-lang/tessera) app inside the host's window |
 | `clapinfo` | The plain types that a plugin's own code names: `clapinfo$Descriptor`, `clapinfo$Parameter`, `clapinfo$Block` and `clapinfo$Note` |
 
 clap is in the design stage: the repository holds its design and no code yet. [`docs/design.md`](docs/design.md) records the design, the decisions behind it and the order of implementation.
