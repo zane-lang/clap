@@ -1,10 +1,10 @@
 # clap design
 
-This document records the design of the `clap` and `clapinfo` packages, the decisions behind it and the order of implementation. Nothing here is implemented yet.
+This document records the design of the `clap` package, the decisions behind it and the order of implementation. Nothing here is implemented yet.
 
 ## 1. Goals and scope
 
-- A plugin author writes four types and one `export` line, and the build produces a CLAP plugin.
+- A plugin author writes three types and one `export` line, and the build produces a CLAP plugin.
 - The plugin's GUI is a [tessera](https://github.com/zane-lang/tessera) app. The same app type runs in tessera's desktop runner, so the plugin and the desktop program share one architecture: a passive app whose `frame` method returns draw commands, and a runner that draws them.
 - The author writes no C. clap's own C code implements the CLAP interface and calls clap's exported lambdas.
 - The plugin keeps CLAP's threading: the host's main thread makes the GUI calls and its audio thread processes audio, at the same time, on one plugin instance.
@@ -15,113 +15,191 @@ The first version supports one main audio input port and one main audio output p
 
 | Question | Decision |
 | --- | --- |
-| How does a plugin name its types? | `clap` is a parameterized package, `clap[App, Dsp, Info, Params]` ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §2.6) |
-| Where do the types that a plugin's own code names live? | In `clapinfo`, a plain package, because the plugin's library cannot import an instance of `clap` that takes its own types (§4) |
-| How does the host get the parameter list? | `Info():parameters()` returns a `List[clapinfo$Parameter]`; a `Params` value reads and writes a value by parameter ID (§3.4) |
-| What does a saved project hold? | The `Params` value alone, through `params:save()` and `Params.load(bytes)` (§9) |
+| How does a plugin name its types? | `clap` is a parameterized package, `clap[App AppKind]`, that takes the app type alone and reaches the DSP and parameter types through the associated aliases `App.Dsp` and `App.Params` ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §2.6) |
+| What may `clap` call on the plugin's types? | Exactly the requirements of three kinds that `clap` declares, `AppKind`, `DspKind` and `ParamsKind` (§3) |
+| Is the app a value type or a reference type? | A value type: `AppKind` is within `Type`, as tessera's apps are, so one app type serves both runners (§3.1) |
+| Which types cross between the plugin's package and `clap`? | Only `core` and `gui` types. The plugin's package cannot import its own instance of `clap`, so every requirement names types both sides can import (§3.4) |
+| How does the host get the plugin's facts? | From associated constants of `App`, and the parameter list from associated functions of `App.Params`; `clap` assembles the descriptor and the parameter infos from them (§4) |
+| How does the DSP learn parameter values? | One value at a time, by parameter ID, through `automate`, for the host's automation and the GUI's requests alike (§6.2, §7.2) |
+| How do notes reach the DSP? | As calls at their sample positions; clap splits each block at every note and parameter event (§6.2) |
+| What does a saved project hold? | The `App.Params` value alone, through `params:save()` and `App.Params.load(bytes)` (§9) |
 | How does the GUI draw? | The app's `frame` method returns a `gui$Drawn`, and clap draws it into the host's window with tessera's renderer (§8) |
 | How many frame exports? | One. The host's timer calls it with every event since the last call, and the app caches any state it needs between calls (§8.2) |
 | Who reports GUI changes to the host? | clap, by comparing the GUI's parameter requests across blocks (§7.2) |
-| How does automation stay sample-accurate? | clap splits each block at every parameter event (§6.2) |
 
-## 3. The four type parameters
+## 3. The three kinds
 
-`clap` calls a fixed set of verbs on each of its four type arguments. A type argument that lacks one of them is a compile-time error, reported where the type enters `clap`, in the plugin package's `export` line ([`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.8).
+`clap` reaches the plugin's types only through the requirements of the kinds it declares ([`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.8, §3.11). A type satisfies a kind when its home package declares a match for each requirement ([`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.12). An app type that does not satisfy `AppKind`, or whose `Dsp` or `Params` alias names a type that does not satisfy its kind, is a wrong-kind argument, which the compiler reports in the plugin package's `export` line and names the missing requirement ([`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.6).
 
-### 3.1 `App`
+### 3.1 `AppKind`
 
-The app is the GUI. It holds the widgets, and its state lives as long as the plugin instance, also while the host keeps the window closed.
+The app is the GUI. It holds the widgets, and its state lives as long as the plugin instance, also while the host keeps the window closed. The app type also carries the plugin's facts as associated members (§4).
 
-| Verb | Called when |
+```zane
+package clap[App AppKind];
+
+import std.core$;
+import gui;
+
+kind AppKind = Type;
+alias AppKind.Dsp = DspKind;
+alias AppKind.Params = ParamsKind;
+
+AppKind();
+gui$Drawn frame(this AppKind, input gui$Input, size gui$Size) mut;
+AppKind.Params params(this AppKind);
+Unit show(this AppKind, shown AppKind.Params) mut;
+```
+
+| Requirement | `clap` calls it when |
 | --- | --- |
-| `App()` | The host creates the plugin instance |
-| `gui$Drawn frame(this App, input gui$Input, size gui$Size) mut` | The host's timer fires while the window is open (§8.2) |
-| `Params params(this App)` | After each frame, to read the values the GUI requests (§7.1) |
-| `Unit show(this App, shown Params) mut` | Before each frame, with the values the audio side uses (§7.1), and after a state load (§9) |
+| `AppKind()` | The host creates the plugin instance |
+| `frame` | The host's timer fires while the window is open (§8.2) |
+| `params` | After each frame, to read the values the GUI requests (§7.1) |
+| `show` | Before each frame, with the values the audio side uses (§7.1), and after a state load (§9) |
 
-`frame` is the method that tessera's desktop runner calls, with the same signature, so one app type serves both.
+`frame` has the signature of the requirement in tessera's `gui$App` kind ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §6), so one app type satisfies both kinds and runs under both runners.
 
-### 3.2 `Dsp`
+`AppKind` is within `Type`, so the app is a value type, as tessera's apps are. A value type holds no reference-type field ([`types.md`](https://github.com/zane-lang/spec/blob/main/spec/types.md) §2.2), so an app reaches foreign resources, such as images and fonts, through IDs into tables that tessera's renderer owns. The `Instance` that holds the app is a reference type (§5), so the app lives in a field of it and keeps its place across calls.
 
-The DSP type renders audio on the host's audio thread.
+### 3.2 `DspKind`
 
-| Verb | Called when |
+The DSP type renders audio on the host's audio thread. It is a reference type, so it may hold buffers, handles and other reference-type state.
+
+```zane
+kind DspKind = #Type;
+
+DspKind(rate Float, maxFrames Int);
+Unit automate(this DspKind, id Int, value Float) mut;
+Unit noteOn(this DspKind, key Int, channel Int, velocity Float) mut;
+Unit noteOff(this DspKind, key Int, channel Int, velocity Float) mut;
+Unit choke(this DspKind, key Int, channel Int) mut;
+List[F32] render(this DspKind, frames Int, input List[F32]) mut;
+Float value(this DspKind, id Int);
+```
+
+| Requirement | `clap` calls it when |
 | --- | --- |
-| `Dsp(rate Float, maxFrames Int, request Params)` | The host activates the plugin, with the sample rate, the largest block size, and the GUI's current request |
-| `Unit follow(this Dsp, request Params) mut` | At the start of a block, when the GUI's request has changed since the last block (§7.2) |
-| `Unit automate(this Dsp, id Int, value Float) mut` | At a parameter event from the host, at its sample position in the block (§6.2) |
-| `List[F32] render(this Dsp, block clapinfo$Block) mut` | For each part of a block between parameter events (§6.2) |
-| `Params params(this Dsp)` | At the end of each block, to read the values the DSP uses (§7.1) |
+| `DspKind(rate, maxFrames)` | The host activates the plugin, with the sample rate and the largest block size |
+| `automate` | The parameter with the ID `id` changes: at a parameter event from the host, at its sample position (§6.2), when the GUI's request has changed (§7.2), and once for each parameter after activation |
+| `noteOn`, `noteOff`, `choke` | At a note event from the host, at its sample position (§6.2) |
+| `render` | For each part of a block between events (§6.2) |
+| `value` | At the end of each block, to read the value the DSP uses for each parameter (§7.1) |
 
-### 3.3 `Info`
+A requirement of `DspKind` names no other kind ([`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.11), so the DSP never receives an `App.Params` value. It receives every parameter value through `automate`, one value at a time, and reports each through `value`. One verb therefore handles the host's automation and the GUI's requests, and the DSP type depends on no other type of the plugin.
 
-The info type describes the plugin. clap constructs it on the host's main thread when the host loads the plugin's file, before any instance exists.
+`render` takes the part's length in sample frames and the main input port's samples as one `List[F32]`, the channels one after another, and returns the output port's samples in the same layout. The samples stay 32-bit floats, as the host passes them, so clap copies them without converting. The DSP's own package knows the plugin's channel counts, which it also declares on the app type (§4.1).
 
-| Verb | Returns |
+### 3.3 `ParamsKind`
+
+The parameter type is a value with one field for each parameter. The GUI and the audio side each read the other's copy as a snapshot ([`concurrency.md`](https://github.com/zane-lang/spec/blob/main/spec/concurrency.md) §4.7). A snapshot of a flat value is one fixed-size copy, while a snapshot of a value with lists walks and copies the whole value, so a parameter type should hold no list.
+
+```zane
+kind ParamsKind = Type;
+
+ParamsKind();
+ParamsKind.load(bytes List[U8]);
+Float value(this ParamsKind, id Int);
+Unit set(this ParamsKind, id Int, value Float) mut;
+List[U8] save(this ParamsKind);
+
+List[Int] ParamsKind.ids();
+String ParamsKind.name(id Int);
+String ParamsKind.module(id Int);
+Float ParamsKind.min(id Int);
+Float ParamsKind.max(id Int);
+Float ParamsKind.default(id Int);
+Bool ParamsKind.stepped(id Int);
+Bool ParamsKind.automatable(id Int);
+```
+
+| Requirement | Does |
 | --- | --- |
-| `Info()` | The info value |
-| `clapinfo$Descriptor descriptor(this Info)` | The plugin's ID, name, vendor, version, features, ports and window size (§4.1) |
-| `List[clapinfo$Parameter] parameters(this Info)` | The plugin's parameters, in the order the host lists them (§4.2) |
+| `ParamsKind()` | Makes the default values |
+| `ParamsKind.load(bytes)` | Decodes saved values (§9) |
+| `value` and `set` | Read and write the value of the parameter with the ID `id` |
+| `save` | Encodes the values for a saved project (§9) |
+| `ParamsKind.ids()` | Lists the parameter IDs, in the order the host lists the parameters |
+| `name`, `module`, `min`, `max`, `default`, `stepped`, `automatable` | Give one parameter's facts (§4.2) |
 
-### 3.4 `Params`
+The parameter facts are associated functions, so they belong to the type and need no value of it. `clap` reads them when the host loads the plugin's file, before any instance exists.
 
-The parameter type is a flat value with one field for each parameter. The GUI and the audio side each read the other's copy as a snapshot ([`concurrency.md`](https://github.com/zane-lang/spec/blob/main/spec/concurrency.md) §4.7), and a snapshot of a flat value is one fixed-size copy, so `Params` holds no list.
+### 3.4 Only `core` and `gui` types cross
 
-| Verb | Does |
-| --- | --- |
-| `Params()` | Makes the default values |
-| `Float value(this Params, id Int)` | Reads the value of the parameter with the ID `id` |
-| `Unit set(this Params, id Int, value Float) mut` | Writes the value of the parameter with the ID `id` |
-| `List[U8] save(this Params)` | Encodes the values for a saved project (§9) |
-| `Params.load(bytes List[U8])` | Decodes saved values (§9) |
+The plugin's package, `synth` in the examples, declares the matches for the requirements. It cannot import `clap`: every import of a parameterized package writes the package's full argument list ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §3.10), and the only list that makes sense, `clap[synth$Synth]`, names `synth`'s own type, so `synth` and `clap` would import each other. Every requirement therefore names only types that both packages import: `core`'s `Int`, `Float`, `Bool`, `String`, `F32`, `U8` and `List`, and `gui`'s `Drawn`, `Input`, `Size` and `Px`. This is why notes arrive as calls instead of as a list of note structs, and why the parameter facts are functions instead of a list of parameter structs.
 
-## 4. The `clapinfo` package
+### 3.5 An example plugin
 
-A plugin's library, `synth` in the examples, names the types its verbs take and return. It cannot import `clap`: every import of a parameterized package writes the package's full argument list ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §3.10), and the only list that makes sense, `clap[synth$Synth, ...]`, names `synth`'s own types, so `synth` and `clap` would import each other. Every type that both sides name therefore lives in `clapinfo`, which takes no parameters and which both `synth` and `clap` import.
+```zane
+package synth;
 
-### 4.1 `clapinfo$Descriptor`
+import std.core$;
+import gui;
 
-A value struct with the plugin's fixed facts:
+type Synth = struct { volume Knob; cutoff Knob; }
+type Params = struct { volume Float; cutoff Float; }
+type Dsp = #struct { _rate Float; _volume Float; _cutoff Float; }
 
-- `id`, `name`, `vendor`, `url`, `version` and `description`, each a `String`;
-- `features`, a `List[String]` of CLAP feature names such as `"instrument"` and `"synthesizer"`;
-- `inputs` and `outputs`, the channel counts of the main audio ports, where `0` means that the plugin has no such port;
-- `width`, `height` and `resizable`, the window's default size in logical pixels (`gui$Px`) and whether the host may resize it.
+alias Synth.Dsp = Dsp;
+alias Synth.Params = Params;
+Synth.id String("org.example.synth");
+Synth.name String("Synth");
+// ... the other facts of §4.1, the verbs of §3.1 to §3.3
+```
 
-### 4.2 `clapinfo$Parameter`
+## 4. The plugin's facts
 
-A value struct with one parameter's facts: its `id`, its `name`, its `module` (the group path a host shows it under, such as `"Filter"`), its `min`, `max` and `default` values, and two flags, `stepped` and `automatable`. The IDs are stable across plugin versions, because hosts save automation by ID.
+### 4.1 The descriptor
 
-### 4.3 `clapinfo$Block` and `clapinfo$Note`
+`AppKind` requires the plugin's fixed facts as associated constants:
 
-A `clapinfo$Block` is one part of a host's audio block:
+```zane
+AppKind.id String;
+AppKind.name String;
+AppKind.vendor String;
+AppKind.url String;
+AppKind.version String;
+AppKind.description String;
+AppKind.features List[String];
+AppKind.inputs Int;
+AppKind.outputs Int;
+AppKind.width gui$Px;
+AppKind.height gui$Px;
+AppKind.resizable Bool;
+```
 
-- `frames`, the number of sample frames in the part;
-- `channels`, the main input port's channel count;
-- `input`, the main input port's samples as one `List[F32]`, the channels one after another;
-- `notes`, the note events of the part, each a `clapinfo$Note` with its sample position inside the part.
+- `features` lists CLAP feature names, such as `"instrument"` and `"synthesizer"`.
+- `inputs` and `outputs` are the channel counts of the main audio ports, where `0` means that the plugin has no such port.
+- `width`, `height` and `resizable` are the window's default size in logical pixels and whether the host may resize it.
 
-A `clapinfo$Note` holds the note event type (`on`, `off` or `choke`), its sample position, its key, its channel and its velocity.
+`clap` assembles its own `Descriptor` value from these constants. The `Descriptor` type lives in `clap`, because only `clap` builds one.
 
-`render` returns the output port's samples in the same layout: one `List[F32]`, the channels one after another. The samples stay 32-bit floats, as the host passes them, so clap copies them without converting.
+### 4.2 The parameter list
+
+`clap` assembles one `Parameter` value for each ID that `App.Params.ids()` returns, from that ID's facts (§3.3):
+
+- `name`, the name a host shows;
+- `module`, the group path a host shows the parameter under, such as `"Filter"`;
+- `min`, `max` and `default`, the range and the default value;
+- `stepped` and `automatable`, two flags.
+
+The IDs are stable across plugin versions, because hosts save automation by ID.
 
 ## 5. Objects and threads
 
 clap keeps a plugin instance in two C-held objects ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §8.5), one for each of the host's threads:
 
 ```zane
-package clap[App Type, Dsp Type, Info Type, Params Type];
-
 type Instance = #struct {
     app App;
-    request Params;    // written by main-thread calls, read by process
-    ...                // the open window, its size and its scale (§8)
+    request App.Params;    // written by main-thread calls, read by process
+    ...                    // the open window, its size and its scale (§8)
 }
 
 type Audio = #struct {
-    dsp Dsp;
-    shown Params;      // written by process, read by main-thread calls
-    followed Params;   // the request that the last block followed (§7.2)
+    dsp App.Dsp;
+    shown App.Params;      // written by process, read by main-thread calls
+    followed App.Params;   // the request that the DSP last followed (§7.2)
 }
 ```
 
@@ -163,7 +241,7 @@ clap's C code implements CLAP's `clap_entry`, plugin factory, plugin functions a
 | `zane_clap_show` | `this Instance mut`, `audio Audio` | main | the timer, before a frame while active |
 | `zane_clap_frame` | `this Instance mut`, the frame's time in nanoseconds | main | the timer (§8.2) |
 
-A `Factory` is a C-held object that holds the `Info` value and the C-compatible copies of its descriptor and parameters. An exported lambda returns a value with lists only when its subject is `this T mut` ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §8.2), so the factory is what lets clap hand C the plugin's strings: `zane_clap_factory_info` returns them as byte lists that stay valid while the factory lives, and C copies them into the `clap_plugin_descriptor` and the parameter infos it keeps.
+A `Factory` is a C-held object that holds the descriptor and the parameter list that `clap` assembles (§4), and their C-compatible copies. An exported lambda returns a value with lists only when its subject is `this T mut` ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §8.2), so the factory is what lets clap hand C the plugin's strings: `zane_clap_factory_info` returns them as byte lists that stay valid while the factory lives, and C copies them into the `clap_plugin_descriptor` and the parameter infos it keeps.
 
 The parent window crosses as an `I64` holding the native handle (`HWND`, `NSView *` or an X11 window ID). The saved bytes, the block's samples and its events cross as lists of C-compatible elements, as `zane_span` views ([`ffi.md`](https://github.com/zane-lang/spec/blob/main/spec/ffi.md) §3.3, §3.4). clap's C code converts the host's event list into a list of C-compatible event structs before the call, and copies the returned samples and output events into the host's buffers after it.
 
@@ -171,18 +249,20 @@ The parent window crosses as an `I64` holding the native handle (`HWND`, `NSView
 
 `zane_clap_process` handles one host block in four steps:
 
-1. It reads `instance.request` once, as a snapshot. When the request differs from `this.followed`, it reports each changed parameter to the host as an output event (§7.2), calls `this.dsp!follow(request)`, and stores the request in `this.followed`.
-2. It splits the block at the sample position of every parameter event from the host. For each part, it calls `this.dsp!render(part)` with the part's input samples and notes, then calls `this.dsp!automate(id, value)` for the events at the part's end.
+1. It reads `instance.request` once, as a snapshot. For each ID whose value in the request differs from its value in `this.followed`, it reports the change to the host as an output event (§7.2) and calls `this.dsp!automate(id, value)`. It then stores the request in `this.followed`.
+2. It splits the block at the sample position of every parameter event and note event from the host. For each part, it calls `this.dsp!render(frames, input)` with the part's length and input samples, then hands the DSP the events at the part's end: `automate` for a parameter event, and `noteOn`, `noteOff` or `choke` for a note event.
 3. It joins the parts' output samples into the output it returns.
-4. It stores `this.dsp:params()` in `this.shown`.
+4. For each parameter ID, it stores `this.dsp:value(id)` in `this.shown`.
 
-Splitting the block makes automation sample-accurate without asking the DSP type to track event positions. A block with no parameter events is one part, and `render` sees the whole block.
+Splitting the block makes automation and notes sample-accurate without asking the DSP type to track event positions. A block with no events is one part, and `render` sees the whole block.
+
+`zane_clap_activate` constructs the DSP with `App.Dsp(rate, maxFrames)`, calls `automate` once for each parameter with its value in `this.request`, and stores the request in `followed`, so the DSP starts from the values the GUI shows.
 
 ## 7. Parameters
 
 ### 7.1 Three copies of the values
 
-Three `Params` values carry a plugin's parameter values between the threads:
+Three `App.Params` values carry a plugin's parameter values between the threads:
 
 - `instance.request` holds the values the GUI asks for. clap writes `this.app:params()` into it after each frame.
 - `audio.shown` holds the values the DSP uses, after the GUI's requests and the host's automation. `process` writes it at the end of each block.
@@ -192,13 +272,13 @@ Before each frame, `zane_clap_show` reads `audio.shown` as a snapshot and calls 
 
 ### 7.2 GUI changes reach the host
 
-A host records automation from the GUI only when the plugin reports each change as an output event. clap compares the GUI's request with `audio.followed`, the request of the previous block, and reports every parameter whose value differs, by ID, through the parameter list that `Info():parameters()` returns. Comparing with `audio.shown` instead would report a value the host had just automated as a GUI change, because the GUI's request still holds the old value until its next frame.
+A host records automation from the GUI only when the plugin reports each change as an output event. clap compares the GUI's request with `audio.followed`, the request of the previous block, and reports every parameter whose value differs, by ID. The same comparison selects the `automate` calls that hand the GUI's changes to the DSP (§6.2). Comparing with `audio.shown` instead would report a value the host had just automated as a GUI change, because the GUI's request still holds the old value until its next frame.
 
-The first version reports a value change without gesture events. Gestures, which let a host group one drag into one automation pass, need the app to mark a drag's start and end, and come with a later version of the `App` verbs.
+The first version reports a value change without gesture events. Gestures, which let a host group one drag into one automation pass, need the app to mark a drag's start and end, and come with a later version of `AppKind`.
 
 ### 7.3 While the plugin is inactive
 
-A host may read and set parameters while no `Audio` exists. `zane_clap_value` then reads `instance.request`, and `zane_clap_flush_inactive` writes the host's values into `instance.request` with `request!set(id, value)` and calls `this.app!show(request)`. The next activation passes the request to `Dsp(...)`.
+A host may read and set parameters while no `Audio` exists. `zane_clap_value` then reads `instance.request`, and `zane_clap_flush_inactive` writes the host's values into `instance.request` with `request!set(id, value)` and calls `this.app!show(request)`. The next activation hands the request to the new DSP (§6.2).
 
 ## 8. The window
 
@@ -218,40 +298,43 @@ clap calls `frame` on every tick, with or without events. An app that wants to s
 
 ### 8.3 Size and scale
 
-The host sets the window's size through `gui.set_size` and its scale through `gui.set_scale`. clap stores both in the `Instance` and passes the size to `frame` in logical pixels. The default size and whether the host may resize the window come from the descriptor (§4.1).
+The host sets the window's size through `gui.set_size` and its scale through `gui.set_scale`. clap stores both in the `Instance` and passes the size to `frame` in logical pixels. The default size and whether the host may resize the window come from the app type's facts (§4.1).
 
 ## 9. State
 
 `zane_clap_save` returns `instance.request:save()`. The request holds the GUI's values, which follow the host's automation through `show` (§7.1), so the saved project holds the values the user last saw.
 
-`zane_clap_load` decodes the bytes with `Params.load(bytes)`, stores the result in `instance.request`, and calls `this.app!show(loaded)`, so the knobs show the loaded values. The next block's `follow` hands the loaded values to the DSP. `Params.load` decides what bytes it cannot read become, such as the defaults of `Params()`; versioning the saved format is the plugin author's job.
+`zane_clap_load` decodes the bytes with `App.Params.load(bytes)`, stores the result in `instance.request`, and calls `this.app!show(loaded)`, so the knobs show the loaded values. The next block hands the changed values to the DSP through `automate` (§6.2). `load` decides what bytes it cannot read become, such as the defaults of `App.Params()`; versioning the saved format is the plugin author's job.
 
 ## 10. Testing
 
-The `clap` repository's test package plays a host. It names an instance of `clap` over a fake app, DSP, info and parameter type in an `export` line, and its C code calls the exported lambdas the way a host does ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §7.2):
+The `clap` repository's test package plays a host. It declares a fake app type whose `Dsp` and `Params` aliases name a fake DSP and a fake parameter type, names `clap[...]` over the fake app in an `export` line, and its C code calls the exported lambdas the way a host does ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §7.2):
 
 - create an instance, activate it and process blocks of known input, then compare the output with the fake DSP's expected samples;
-- send parameter events inside a block and check that the fake DSP's `automate` calls arrive at the right sample positions;
-- change the fake app's request and check the output events and the `follow` call;
+- send parameter and note events inside a block and check that the fake DSP's `automate` and note calls arrive at the right sample positions;
+- change the fake app's request and check the output events and the `automate` calls;
 - save and load state, and check that the values survive the round trip.
 
 The GUI exports are tested headless through tessera's CPU rasterizer, which draws the fake app's `gui$Drawn` into an image that a golden-image test compares. A gain plugin in the repository's `bin/` serves as an example, and the test suite runs it through [clap-validator](https://github.com/free-audio/clap-validator).
 
 ## 11. Implementation order
 
-1. `clapinfo`'s types.
-2. The factory, the instance and the descriptor, enough for a host to list the plugin.
+1. The kinds, the descriptor and the parameter list.
+2. The factory and the instance, enough for a host to list the plugin.
 3. Processing: activation, blocks, notes and sample-accurate automation, tested by the test package's fake host.
 4. Parameters and state, with the GUI-change reports.
 5. The embedded window and the frame timer, once tessera's embedded window exists.
 
-Every step waits on language features that the specification defines and the compiler does not yet implement:
+clap relies on these language features:
 
 | Feature | Needed for | Spec home |
 | --- | --- | --- |
-| Parameterized packages | `clap[App, Dsp, Info, Params]` | [`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §2.6 |
-| Veiled values | Calling the four types' verbs inside `clap` | [`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.8 |
+| Parameterized packages | `clap[App AppKind]` | [`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §2.6 |
+| Associated members | The plugin's facts and the `Dsp` and `Params` aliases | [`types.md`](https://github.com/zane-lang/spec/blob/main/spec/types.md) §3.4 |
+| Kinds with requirements and veiled values | Calling the plugin's verbs inside `clap` | [`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.8, §3.11 |
 | Plugin packages, exported lambdas and C-held objects | Every export | [`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §8 |
 | Several calls on C-held objects at once | The main thread and the audio thread calling one instance | [`concurrency.md`](https://github.com/zane-lang/spec/blob/main/spec/concurrency.md) §4.7 |
 | Lists of C-compatible structs crossing as `zane_span` | Blocks, events, saved bytes and descriptor strings | [`ffi.md`](https://github.com/zane-lang/spec/blob/main/spec/ffi.md) §3.3, §3.4 |
 | Test packages with `export` lines | The fake host | [`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §7.2 |
+
+The compiler does not yet lend lists of C-compatible structs to C as `zane_span` views. It lends only lists of scalars so far.
