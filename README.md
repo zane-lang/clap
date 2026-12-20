@@ -10,7 +10,7 @@ import synth;
 export clap[synth$Synth];
 ```
 
-The repository holds one library package, the parameterized package `clap[App AppKind]`. It holds the kinds that the plugin's types satisfy, the exported lambdas, the C code that implements the CLAP interface, and the code that runs a [tessera](https://github.com/zane-lang/tessera) app inside the host's window.
+The repository holds one library package, the parameterized package `clap[App AppKind]`. It holds `AppKind`, `DspKind` and `ParamsKind`, which the plugin's types satisfy, the exported lambdas, the C code that implements the CLAP interface, and the code that runs a [tessera](https://github.com/zane-lang/tessera) app inside the host's window.
 
 clap is in the design stage: the repository holds its design and no code yet. [`docs/design.md`](docs/design.md) records the design, the decisions behind it and the order of implementation.
 

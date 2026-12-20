@@ -27,9 +27,9 @@ The first version supports one main audio input port and one main audio output p
 | How many frame exports? | One. The host's timer calls it with every event since the last call, and the app caches any state it needs between calls (§8.2) |
 | Who reports GUI changes to the host? | clap, by comparing the GUI's parameter requests across blocks (§7.2) |
 
-## 3. The three kinds
+## 3. `AppKind`, `DspKind` and `ParamsKind`
 
-`clap` reaches the plugin's types only through the requirements of the kinds it declares ([`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.8, §3.11). A type satisfies a kind when its home package declares a match for each requirement ([`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.12). An app type that does not satisfy `AppKind`, or whose `Dsp` or `Params` alias names a type that does not satisfy its kind, is a wrong-kind argument, which the compiler reports in the plugin package's `export` line and names the missing requirement ([`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.6).
+`clap` reaches the plugin's types only through the requirements of `AppKind`, `DspKind` and `ParamsKind` ([`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.8, §3.11). A type satisfies a kind when its home package declares a match for each requirement ([`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.12). An app type that does not satisfy `AppKind`, or whose `Dsp` or `Params` alias names a type that does not satisfy `DspKind` or `ParamsKind`, is a wrong-kind argument, which the compiler reports in the plugin package's `export` line and names the missing requirement ([`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.6).
 
 ### 3.1 `AppKind`
 
@@ -58,7 +58,7 @@ Unit show(this AppKind, shown AppKind.Params) mut;
 | `params` | After each frame, to read the values the GUI requests (§7.1) |
 | `show` | Before each frame, with the values the audio side uses (§7.1), and after a state load (§9) |
 
-`frame` has the signature of the requirement in tessera's `gui$App` kind ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §6), so one app type satisfies both kinds and runs under both runners.
+`frame` has the signature of the requirement in tessera's `gui$App` ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §6), so one app type satisfies both kinds and runs under both runners.
 
 `AppKind` is within `Type`, so the app is a value type, as tessera's apps are. A value type holds no reference-type field ([`types.md`](https://github.com/zane-lang/spec/blob/main/spec/types.md) §2.2), so an app reaches foreign resources, such as images and fonts, through IDs into tables that tessera's renderer owns. The `Instance` that holds the app is a reference type (§5), so the app lives in a field of it and keeps its place across calls.
 
@@ -319,7 +319,7 @@ The GUI exports are tested headless through tessera's CPU rasterizer, which draw
 
 ## 11. Implementation order
 
-1. The kinds, the descriptor and the parameter list.
+1. `AppKind`, `DspKind`, `ParamsKind`, the descriptor and the parameter list.
 2. The factory and the instance, enough for a host to list the plugin.
 3. Processing: activation, blocks, notes and sample-accurate automation, tested by the test package's fake host.
 4. Parameters and state, with the GUI-change reports.
