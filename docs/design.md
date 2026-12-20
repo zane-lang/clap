@@ -161,7 +161,7 @@ clap's C code implements CLAP's `clap_entry`, plugin factory, plugin functions a
 | `zane_clap_gui_resize` | `this Instance mut`, a width and a height | main | `gui.set_size`, `gui.adjust_size` |
 | `zane_clap_gui_scale` | `this Instance mut`, the scale | main | `gui.set_scale` |
 | `zane_clap_show` | `this Instance mut`, `audio Audio` | main | the timer, before a frame while active |
-| `zane_clap_frame` | `this Instance mut` | main | the timer (§8.2) |
+| `zane_clap_frame` | `this Instance mut`, the frame's time in nanoseconds | main | the timer (§8.2) |
 
 A `Factory` is a C-held object that holds the `Info` value and the C-compatible copies of its descriptor and parameters. An exported lambda returns a value with lists only when its subject is `this T mut` ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §8.2), so the factory is what lets clap hand C the plugin's strings: `zane_clap_factory_info` returns them as byte lists that stay valid while the factory lives, and C copies them into the `clap_plugin_descriptor` and the parameter infos it keeps.
 
@@ -212,9 +212,9 @@ clap draws the app the way tessera's desktop runner does: it collects the window
 
 ### 8.2 One frame call
 
-clap registers one timer with the host's timer-support extension when the window opens, at the display's refresh rate or 60 Hz. Each time the timer fires, clap's C code calls `zane_clap_show` (while the plugin is active) and then `zane_clap_frame`. `zane_clap_frame` hands the app every event that arrived since the last frame, the window's current size, and calls `frame` once.
+clap registers one timer with the host's timer-support extension when the window opens, at the display's refresh rate or 60 Hz. Each time the timer fires, clap's C code reads the platform's monotonic clock, calls `zane_clap_show` (while the plugin is active), and then calls `zane_clap_frame` with the reading as an `I64` of nanoseconds. `zane_clap_frame` puts the reading into the `gui$Input` with every event that arrived since the last frame, passes the window's current size, and calls `frame` once. A widget reads the frame's time through `input:time()` and `input:delta()`, as under tessera's desktop runner ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §5.4), so the plugin reads no clock in Zane.
 
-clap calls `frame` on every tick, with or without events. An app that wants to skip work caches its last `gui$Drawn` in a field and returns it when nothing has changed. The `gui` package stays free of a damage model, and an animated widget, such as a meter, simply draws again on the next tick.
+clap calls `frame` on every tick, with or without events. An app that wants to skip work caches its last `gui$Drawn` in a field and returns it when nothing has changed. The `gui` package stays free of a damage model, and an animated widget, such as a meter, simply draws again on the next tick and advances by `input:delta()`.
 
 ### 8.3 Size and scale
 
