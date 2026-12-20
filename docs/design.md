@@ -1,6 +1,6 @@
 # clap design
 
-This document records the design of the `clap` package, the decisions behind it and the order of implementation. Nothing here is implemented yet.
+This document records the design of the `clap` and `clapinfo` packages, the decisions behind it and the order of implementation. Nothing here is implemented yet.
 
 ## 1. Goals and scope
 
@@ -18,8 +18,8 @@ The first version supports one main audio input port and one main audio output p
 | How does a plugin name its types? | `clap` is a parameterized package, `clap[App AppKind]`, that takes the app type alone and reaches the DSP and parameter types through the associated aliases `App.Dsp` and `App.Params` ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §2.6) |
 | What may `clap` call on the plugin's types? | Exactly the requirements of three kinds that `clap` declares, `AppKind`, `DspKind` and `ParamsKind` (§3) |
 | Is the app a value type or a reference type? | A value type: `AppKind` is within `Type`, as tessera's apps are, so one app type serves both runners (§3.1) |
-| Which types cross between the plugin's package and `clap`? | Only `core` and `gui` types. The plugin's package cannot import its own instance of `clap`, so every requirement names types both sides can import (§3.4) |
-| How does the host get the plugin's facts? | From associated constants of `App`, and the parameter list from associated functions of `App.Params`; `clap` assembles the descriptor and the parameter infos from them (§4) |
+| Which types cross between the plugin's package and `clap`? | Only `core`, `gui` and `clapinfo` types. The plugin's package cannot import its own instance of `clap`, so every requirement names types both sides can import, and `clapinfo` holds the one type `clap` adds to them (§3.4) |
+| How does the host get the plugin's facts? | From associated constants: `App.id`, `App.name` and the other descriptor facts, and the parameter list `App.Params.list` of `clapinfo$Parameter` values (§4) |
 | How does the DSP learn parameter values? | One value at a time, by parameter ID, through `automate`, for the host's automation and the GUI's requests alike (§6.2, §7.2) |
 | How do notes reach the DSP? | As calls at their sample positions; clap splits each block at every note and parameter event (§6.2) |
 | What does a saved project hold? | The `App.Params` value alone, through `params:save()` and `App.Params.load(bytes)` (§9) |
@@ -103,14 +103,7 @@ Float value(this ParamsKind, id Int);
 Unit set(this ParamsKind, id Int, value Float) mut;
 List[U8] save(this ParamsKind);
 
-List[Int] ParamsKind.ids();
-String ParamsKind.name(id Int);
-String ParamsKind.module(id Int);
-Float ParamsKind.min(id Int);
-Float ParamsKind.max(id Int);
-Float ParamsKind.default(id Int);
-Bool ParamsKind.stepped(id Int);
-Bool ParamsKind.automatable(id Int);
+ParamsKind.list List[clapinfo$Parameter];
 ```
 
 | Requirement | Does |
@@ -119,14 +112,15 @@ Bool ParamsKind.automatable(id Int);
 | `ParamsKind.load(bytes)` | Decodes saved values (§9) |
 | `value` and `set` | Read and write the value of the parameter with the ID `id` |
 | `save` | Encodes the values for a saved project (§9) |
-| `ParamsKind.ids()` | Lists the parameter IDs, in the order the host lists the parameters |
-| `name`, `module`, `min`, `max`, `default`, `stepped`, `automatable` | Give one parameter's facts (§4.2) |
+| `ParamsKind.list` | Lists the parameters' facts, in the order the host lists the parameters (§4.2) |
 
-The parameter facts are associated functions, so they belong to the type and need no value of it. `clap` reads them when the host loads the plugin's file, before any instance exists.
+The parameter list is an associated constant, so it belongs to the type and needs no value of it. `clap` reads it when the host loads the plugin's file, before any instance exists, and takes the parameter IDs from it wherever it walks every parameter (§6.2).
 
-### 3.4 Only `core` and `gui` types cross
+`clap` reaches a value of `App.Params` only through these requirements ([`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.8), never through its fields, so `value` and `set` are how `clap` reads and writes one parameter. Adding a parameter takes a field, an entry in `list`, and one case each in `value` and `set`.
 
-The plugin's package, `synth` in the examples, declares the matches for the requirements. It cannot import `clap`: every import of a parameterized package writes the package's full argument list ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §3.10), and the only list that makes sense, `clap[synth$Synth]`, names `synth`'s own type, so `synth` and `clap` would import each other. Every requirement therefore names only types that both packages import: `core`'s `Int`, `Float`, `Bool`, `String`, `F32`, `U8` and `List`, and `gui`'s `Drawn`, `Input`, `Size` and `Px`. This is why notes arrive as calls instead of as a list of note structs, and why the parameter facts are functions instead of a list of parameter structs.
+### 3.4 Only `core`, `gui` and `clapinfo` types cross
+
+The plugin's package, `synth` in the examples, declares the matches for the requirements. It cannot import `clap`: every import of a parameterized package writes the package's full argument list ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §3.10), and the only list that makes sense, `clap[synth$Synth]`, names `synth`'s own type, so `synth` and `clap` would import each other. Every requirement therefore names only types that both packages import: `core`'s `Int`, `Float`, `Bool`, `String`, `F32`, `U8` and `List`, `gui`'s `Drawn`, `Input`, `Size` and `Px`, and `clapinfo$Parameter` (§4.2). `clapinfo` is a plain package that takes no parameters, so `synth` and `clap` both import it.
 
 ### 3.5 An example plugin
 
@@ -176,14 +170,55 @@ AppKind.resizable Bool;
 
 ### 4.2 The parameter list
 
-`clap` assembles one `Parameter` value for each ID that `App.Params.ids()` returns, from that ID's facts (§3.3):
+`clapinfo`, a plain package that both the plugin's package and `clap` import (§3.4), declares the type of one parameter's facts:
+
+```zane
+package clapinfo;
+
+import std.core$;
+
+type Parameter = struct {
+    id Int;
+    name String;
+    module String;
+    min Float;
+    max Float;
+    default Float;
+    stepped Bool;
+    automatable Bool;
+}
+
+Parameter{
+    id Int;
+    name String;
+    module String("");
+    min Float;
+    max Float;
+    default Float;
+    stepped Bool(false);
+    automatable Bool(true);
+} => init{id; name; module; min; max; default; stepped; automatable;}
+```
+
+A parameter's entry may leave out `module`, `stepped` and `automatable`, whose constructor entries give defaults ([`types.md`](https://github.com/zane-lang/spec/blob/main/spec/types.md) §3.3). The fields hold:
+
+- `id`, the ID by which `clap` reads and writes the value (§3.3);
 
 - `name`, the name a host shows;
 - `module`, the group path a host shows the parameter under, such as `"Filter"`;
 - `min`, `max` and `default`, the range and the default value;
 - `stepped` and `automatable`, two flags.
 
-The IDs are stable across plugin versions, because hosts save automation by ID.
+The parameter type lists its parameters in one associated constant:
+
+```zane
+Params.list List[clapinfo$Parameter]([
+    clapinfo$Parameter{id = 1; name = "Volume"; min = 0.0; max = 1.0; default = 0.8;},
+    clapinfo$Parameter{id = 2; name = "Cutoff"; module = "Filter"; min = 20.0; max = 20000.0; default = 1000.0;}
+]);
+```
+
+`clap` copies each entry into the parameter info it hands the host. The IDs are stable across plugin versions, because hosts save automation by ID.
 
 ## 5. Objects and threads
 
@@ -252,7 +287,7 @@ The parent window crosses as an `I64` holding the native handle (`HWND`, `NSView
 1. It reads `instance.request` once, as a snapshot. For each ID whose value in the request differs from its value in `this.followed`, it reports the change to the host as an output event (§7.2) and calls `this.dsp!automate(id, value)`. It then stores the request in `this.followed`.
 2. It splits the block at the sample position of every parameter event and note event from the host. For each part, it calls `this.dsp!render(frames, input)` with the part's length and input samples, then hands the DSP the events at the part's end: `automate` for a parameter event, and `noteOn`, `noteOff` or `choke` for a note event.
 3. It joins the parts' output samples into the output it returns.
-4. For each parameter ID, it stores `this.dsp:value(id)` in `this.shown`.
+4. For each parameter in `App.Params.list`, it stores `this.dsp:value(id)` in `this.shown`.
 
 Splitting the block makes automation and notes sample-accurate without asking the DSP type to track event positions. A block with no events is one part, and `render` sees the whole block.
 
@@ -319,7 +354,7 @@ The GUI exports are tested headless through tessera's CPU rasterizer, which draw
 
 ## 11. Implementation order
 
-1. `AppKind`, `DspKind`, `ParamsKind`, the descriptor and the parameter list.
+1. `clapinfo$Parameter`, then `AppKind`, `DspKind`, `ParamsKind` and the descriptor.
 2. The factory and the instance, enough for a host to list the plugin.
 3. Processing: activation, blocks, notes and sample-accurate automation, tested by the test package's fake host.
 4. Parameters and state, with the GUI-change reports.
