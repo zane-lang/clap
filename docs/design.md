@@ -228,7 +228,7 @@ clap keeps a plugin instance in two C-held objects ([`packages.md`](https://gith
 type Instance = #struct {
     app App;
     request App.Params;    // written by main-thread calls, read by process
-    ...                    // the open window, its size and its scale (§8)
+    ...                    // the open window, its size, its scale and the last frame's time (§8)
 }
 
 type Audio = #struct {
