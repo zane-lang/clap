@@ -321,7 +321,7 @@ clap draws the app the way tessera's desktop runner does: it collects the window
 
 ### 8.1 What clap needs from `gui`
 
-`gui` gives host-format libraries an embedded window: a `gui` handle type that opens a child view inside a native parent window, collects the view's events since the last call into a `gui$Input`, and draws a `gui$Drawn` into the view's WebGPU surface. tessera's pugl layer already embeds a view in a parent window ([tessera design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §8). Its C code queues pugl's events in C, and the Zane side reads the queue, so the embedded window calls no Zane function from C and needs no callback context.
+`gui` gives host-format libraries an embedded window: a `gui` handle type that opens a child view inside a native parent window, collects the view's events since the last call into a `gui$Input`, and draws a `gui$Drawn` into the view's WebGPU surface. tessera's design specifies it over pugl, which embeds a child view in a parent window, and tessera has not implemented it yet ([tessera design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §6.2, §8). The window's C code queues pugl's events in C, and the Zane side reads the queue, so the embedded window calls no Zane function from C and needs no callback context.
 
 `zane_clap_gui_open` declares the window capability as a foreign variable, which an exported lambda may do ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §8.4), opens the embedded window with it, and stores the window in the `Instance`.
 
@@ -372,4 +372,4 @@ clap relies on these language features:
 | Lists of C-compatible structs crossing as `zane_span` | Blocks, events, saved bytes and descriptor strings | [`ffi.md`](https://github.com/zane-lang/spec/blob/main/spec/ffi.md) §3.3, §3.4 |
 | Test packages with `export` lines | The fake host | [`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §7.2 |
 
-The compiler does not yet lend lists of C-compatible structs to C as `zane_span` views. It lends only lists of scalars so far.
+The compiler implements all of them as of v0.65.
