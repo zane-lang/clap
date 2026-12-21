@@ -228,7 +228,7 @@ clap keeps a plugin instance in two C-held objects ([`packages.md`](https://gith
 type Instance = #struct {
     app App;
     request App.Params;    // written by main-thread calls, read by process
-    ...                    // the open window, its size and its scale (§8)
+    ...                    // the open window, its size, its scale and the last frame's time (§8)
 }
 
 type Audio = #struct {
@@ -321,13 +321,13 @@ clap draws the app the way tessera's desktop runner does: it collects the window
 
 ### 8.1 What clap needs from `gui`
 
-`gui` gives host-format libraries an embedded window: a `gui` handle type that opens a child view inside a native parent window, collects the view's events since the last call into a `gui$Input`, and draws a `gui$Drawn` into the view's WebGPU surface. tessera's pugl layer already embeds a view in a parent window ([tessera design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §8). Its C code queues pugl's events in C, and the Zane side reads the queue, so the embedded window calls no Zane function from C and needs no callback context.
+`gui` gives host-format libraries an embedded window: a `gui` handle type that opens a child view inside a native parent window, collects the view's events since the last call into a `gui$Input`, and draws a `gui$Drawn` into the view's WebGPU surface. tessera's design specifies it over pugl, which embeds a child view in a parent window, and tessera has not implemented it yet ([tessera design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §6.2, §8). The window's C code queues pugl's events in C, and the Zane side reads the queue, so the embedded window calls no Zane function from C and needs no callback context.
 
 `zane_clap_gui_open` declares the window capability as a foreign variable, which an exported lambda may do ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §8.4), opens the embedded window with it, and stores the window in the `Instance`.
 
 ### 8.2 One frame call
 
-clap registers one timer with the host's timer-support extension when the window opens, at the display's refresh rate or 60 Hz. Each time the timer fires, clap's C code reads the platform's monotonic clock, calls `zane_clap_show` (while the plugin is active), and then calls `zane_clap_frame` with the reading as an `I64` of nanoseconds. `zane_clap_frame` puts the reading into the `gui$Input` with every event that arrived since the last frame, passes the window's current size, and calls `frame` once. A widget reads the frame's time through `input:time()` and `input:delta()`, as under tessera's desktop runner ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §5.4), so the plugin reads no clock in Zane.
+clap registers one timer with the host's timer-support extension when the window opens, at the display's refresh rate or 60 Hz. Each time the timer fires, clap's C code reads the platform's monotonic clock, calls `zane_clap_show` (while the plugin is active), and then calls `zane_clap_frame` with the reading as an `I64` of nanoseconds. `zane_clap_frame` converts the reading to seconds, the unit of `gui$Input`, and builds the input from that time, the time since the previous frame, whose reading the `Instance` keeps, and every event that arrived since then. It passes the window's current size, and calls `frame` once. A widget reads the frame's time through `input:time()` and `input:delta()`, as under tessera's desktop runner ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §5.4), so the plugin reads no clock in Zane.
 
 clap calls `frame` on every tick, with or without events. An app that wants to skip work caches its last `gui$Drawn` in a field and returns it when nothing has changed. The `gui` package stays free of a damage model, and an animated widget, such as a meter, simply draws again on the next tick and advances by `input:delta()`.
 
@@ -372,4 +372,4 @@ clap relies on these language features:
 | Lists of C-compatible structs crossing as `zane_span` | Blocks, events, saved bytes and descriptor strings | [`ffi.md`](https://github.com/zane-lang/spec/blob/main/spec/ffi.md) §3.3, §3.4 |
 | Test packages with `export` lines | The fake host | [`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §7.2 |
 
-The compiler does not yet lend lists of C-compatible structs to C as `zane_span` views. It lends only lists of scalars so far.
+The compiler implements all of them as of v0.65.
