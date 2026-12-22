@@ -48,4 +48,36 @@ bool host_process(fake_host *host, int64_t frames);
 /* A sample of the last block's output, both counted from 0. */
 double host_sample(fake_host *host, int64_t channel, int64_t frame);
 
+/* The number of parameter values the plugin sent during the last block or
+   flush, and whether number `index` sets the parameter `id` to `value`. */
+int64_t host_reports(fake_host *host);
+bool host_reported(fake_host *host, int64_t index, int64_t id, double value);
+/* Hands the plugin the added events without a block. */
+void host_flush(fake_host *host);
+
+/* The facts of the parameter at `index`, counted from 0. */
+int64_t host_parameter_count(fake_host *host);
+int64_t host_parameter_id(fake_host *host, int64_t index);
+int64_t host_parameter_flags(fake_host *host, int64_t index);
+double host_parameter_max(fake_host *host, int64_t index);
+zane_bytes host_parameter_name(fake_host *host, int64_t index);
+zane_bytes host_parameter_module(fake_host *host, int64_t index);
+/* A parameter's value and its text, or -1 and "none" for an unknown ID. */
+double host_value(fake_host *host, int64_t id);
+zane_bytes host_to_text(fake_host *host, int64_t id, double value);
+/* The value of `text`, or -1 when it holds none. */
+double host_from_text(fake_host *host, int64_t id, const char *text);
+
+/* Saves the plugin's state, loads the saved state, and empties it. */
+bool host_save(fake_host *host);
+bool host_load(fake_host *host);
+void host_forget(fake_host *host);
+/* How often the plugin asked the host to read the values again, and to
+   flush. */
+int64_t host_rescans(fake_host *host);
+int64_t host_flush_requests(fake_host *host);
+
+/* Runs one frame of the plugin's app in a window of this size. */
+void host_frame(fake_host *host, double width, double height);
+
 #endif

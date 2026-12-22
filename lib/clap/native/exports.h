@@ -4,6 +4,7 @@
 #ifndef ZANE_CLAP_EXPORTS_H
 #define ZANE_CLAP_EXPORTS_H
 
+#include <stdbool.h>
 #include <zane_ffi.h>
 
 /* `List[T]`: a `zane_span` of elements. */
@@ -45,13 +46,38 @@ typedef struct {
   double value;
 } zane_clap_event;
 
+/* `_Report` */
+typedef struct {
+  int64_t id;
+  double value;
+} zane_clap_report;
+
+/* `_Block` */
+typedef struct {
+  zane_clap_list samples; /* of float, one channel after another */
+  zane_clap_list reports; /* of zane_clap_report */
+} zane_clap_block;
+
 void *zane_clap_activate(const void *instance, double rate, int64_t max_frames);
 void zane_clap_deactivate(void *audio);
-/* `input` and the result hold `float` samples, one channel after another,
-   and `events` holds zane_clap_event in the order of their times. The result
+/* `input` holds `float` samples, one channel after another, and `events` holds zane_clap_event in the order of their times. The result
    stays valid until the next call with `audio`. */
-zane_clap_list zane_clap_process(void *audio, int64_t frames, zane_clap_list input,
-                                 zane_clap_list events);
+zane_clap_block zane_clap_process(void *audio, const void *instance, int64_t frames,
+                                  zane_clap_list input, zane_clap_list events);
 void zane_clap_reset(void *audio);
+
+/* Hands `instance` the parameter values that the DSP of `audio` uses. */
+void zane_clap_follow(void *instance, const void *audio);
+double zane_clap_value(const void *instance, int64_t id);
+/* Sets the parameters while the plugin is inactive, and returns the
+   zane_clap_report of each edit the host does not know. */
+zane_clap_list zane_clap_flush_inactive(void *instance, zane_clap_list events);
+/* The saved bytes stay valid until the next call that changes `instance`. */
+zane_clap_list zane_clap_save(void *instance);
+void zane_clap_load(void *instance, zane_clap_list bytes);
+/* Runs one frame of the app in a window of `width` by `height` logical
+   pixels, at `time` nanoseconds. Returns whether the user edited a parameter
+   in it. */
+bool zane_clap_frame(void *instance, double width, double height, int64_t time);
 
 #endif
