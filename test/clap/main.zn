@@ -4,17 +4,23 @@ import std.core$;
 import clap[Fake];
 import clapinfo;
 
-/// Reads the facts of the fake plugin.
-Unit?@primitives$String main(console @capabilities$Console) {
-	checks Checks(console);
-	checks!descriptor();
-	checks!parameters();
-	return checks:finish() ? message {
+// Gives the exports of `clap[Fake]` their C names, and `clap_entry` its own, so
+// the fake host reaches both.
+export clap[Fake];
+
+/// Reads the facts of the fake plugin, then loads it into the fake host.
+Unit?@primitives$String main(console @capabilities$Console, host Host) {
+	session Session(console, host);
+	session!descriptor();
+	session!parameters();
+	session!listing();
+	session!instance();
+	return session:finish() ? message {
 		abort message;
 	}
 }
 
-Unit descriptor(this Checks) mut {
+Unit descriptor(this Session) mut {
 	d clap[Fake]$Descriptor();
 	this!check(d.id == "org.example.fake", "the id is the app type's");
 	this!check(d.name == "Fäke", "the name is the app type's");
@@ -30,7 +36,7 @@ Unit descriptor(this Checks) mut {
 	return Unit();
 }
 
-Unit parameters(this Checks) mut {
+Unit parameters(this Session) mut {
 	list List[clapinfo$Parameter] = Values.list;
 	this!check(list:size() == 2, "the parameter type lists each parameter");
 	gain clapinfo$Parameter = list[1];

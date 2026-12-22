@@ -1,0 +1,102 @@
+package clap[App AppKind];
+
+import std.core$;
+import clapinfo;
+
+/// The plugin's facts for clap's C code, which copies them into the
+/// descriptor and the parameter infos it hands the host (design §6.1). The C
+/// `struct`s in `native/exports.h` have the same fields in the same order.
+type Factory = #struct {
+	_facts _Facts;
+}
+
+type _Facts = struct {
+	id _Text;
+	name _Text;
+	vendor _Text;
+	url _Text;
+	version _Text;
+	description _Text;
+	features List[_Text];
+	inputs Int;
+	outputs Int;
+	notes Int;
+	parameters List[_ParameterFacts];
+}
+
+type _ParameterFacts = struct {
+	id Int;
+	name _Text;
+	module _Text;
+	min Float;
+	max Float;
+	default Float;
+	stepped Int;
+	automatable Int;
+}
+
+// The bytes of a string. A string crosses to C in no `struct`, a list does.
+type _Text = struct {
+	bytes List[U8];
+}
+
+_Text(text String) => init{ bytes = text:bytes(); }
+
+Factory() => init{ _facts = _Facts(Descriptor(), App.Params.list); }
+
+_Facts(d Descriptor, parameters List[clapinfo$Parameter]) {
+	features List[_Text] = List(_Text);
+	in(d.features) {
+		(feature);
+		features!push(_Text(feature));
+	}
+	facts List[_ParameterFacts] = List(_ParameterFacts);
+	in(parameters) {
+		(parameter);
+		facts!push(_ParameterFacts(parameter));
+	}
+	return init{
+		id = _Text(d.id);
+		name = _Text(d.name);
+		vendor = _Text(d.vendor);
+		url = _Text(d.url);
+		version = _Text(d.version);
+		description = _Text(d.description);
+		features;
+		inputs = d.inputs;
+		outputs = d.outputs;
+		notes = _flag(d.notes);
+		parameters = facts;
+	}
+}
+
+_ParameterFacts(p clapinfo$Parameter) => init{
+	id = p.id;
+	name = _Text(p.name);
+	module = _Text(p.module);
+	min = p.min;
+	max = p.max;
+	default = p.default;
+	stepped = _flag(p.stepped);
+	automatable = _flag(p.automatable);
+}
+
+// 1 for true, which C reads as true.
+Int _flag(on Bool) {
+	if(on) {
+		return Int(1);
+	}
+	return Int(0);
+}
+
+createFactory ^Factory() {
+	return Factory();
+} export "zane_clap_factory_create";
+
+factoryInfo _Facts(this Factory) mut {
+	return this._facts;
+} export "zane_clap_factory_info";
+
+destroyFactory @primitives$Unit(factory ^Factory) {
+	return @primitives$Unit();
+} export "zane_clap_factory_destroy";
