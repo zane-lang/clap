@@ -10,8 +10,8 @@
 
 zane_clap_plugin_facts zane_clap_plugin_info;
 
-/* How many calls of `init` no `deinit` has matched. CLAP asks the plugin to
-   count them under a lock, because a host and another plugin inside it may
+/* How many calls of `init` no `deinit` has matched. CLAP requires the
+   plugin to count them under a lock, because a host and another plugin may
    both open the file. */
 static int opened;
 static atomic_flag opening = ATOMIC_FLAG_INIT;

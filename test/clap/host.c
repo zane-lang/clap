@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-/* The host and the plugin agree on one copy of CLAP's headers. */
+/* One copy of the CLAP headers serves the host and the plugin. */
 #include "../../lib/clap/vendor/clap/include/clap/clap.h"
 
 struct fake_host {
