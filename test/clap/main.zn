@@ -1,0 +1,43 @@
+package test;
+
+import std.core$;
+import clap[Fake];
+import clapinfo;
+
+/// Reads the facts of the fake plugin.
+Unit?@primitives$String main(console @capabilities$Console) {
+	checks Checks(console);
+	checks!descriptor();
+	checks!parameters();
+	return checks:finish() ? message {
+		abort message;
+	}
+}
+
+Unit descriptor(this Checks) mut {
+	d clap[Fake]$Descriptor();
+	this!check(d.id == "org.example.fake", "the id is the app type's");
+	this!check(d.name == "Fäke", "the name is the app type's");
+	this!check(d.vendor == "Example", "the vendor is the app type's");
+	this!check(d.url == "https://example.org", "the URL is the app type's");
+	this!check(d.version == "1.2.3", "the version is the app type's");
+	this!check(d.description == "A plugin for tests", "the description is the app type's");
+	this!check(d.features:size() == 2 and d.features[1] == "audio-effect" and d.features[2] == "stereo", "the features keep their order");
+	this!check(d.inputs == 2 and d.outputs == 2, "the channel counts are the app type's");
+	this!check(d.notes, "the plugin takes notes");
+	this!check(d.width.value == Float(320) and d.height.value == Float(200), "the window's size is the app type's");
+	this!check(d.resizable, "the window is resizable");
+	return Unit();
+}
+
+Unit parameters(this Checks) mut {
+	list List[clapinfo$Parameter] = Values.list;
+	this!check(list:size() == 2, "the parameter type lists each parameter");
+	gain clapinfo$Parameter = list[1];
+	this!check(gain.id == 7 and gain.name == "Gain", "the first parameter comes first");
+	this!check(gain.min == Float(0) and gain.max == Float(1) and gain.default == Float(0.5), "a parameter keeps its range and default");
+	this!check(gain.module == "" and ~gain.stepped and gain.automatable, "the facts an entry leaves out take their defaults");
+	mode clapinfo$Parameter = list[2];
+	this!check(mode.id == 3 and mode.module == "Extra" and mode.stepped and ~mode.automatable, "an entry may set every fact");
+	return Unit();
+}

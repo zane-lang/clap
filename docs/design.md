@@ -1,6 +1,6 @@
 # clap design
 
-This document records the design of the `clap` and `clapinfo` packages, the decisions behind it and the order of implementation. Nothing here is implemented yet.
+This document records the design of the `clap` and `clapinfo` packages, the decisions behind it and the order of implementation. The repository implements step 1 of §11.
 
 ## 1. Goals and scope
 
@@ -39,7 +39,8 @@ The app is the GUI. It holds the widgets, and its state lives as long as the plu
 package clap[App AppKind];
 
 import std.core$;
-import gui;
+import tessera.gui;
+import clapinfo;
 
 kind AppKind = Type;
 alias AppKind.Dsp = DspKind;
@@ -128,7 +129,8 @@ The plugin's package, `synth` in the examples, declares the matches for the requ
 package synth;
 
 import std.core$;
-import gui;
+import tessera.gui;
+import clap.clapinfo;
 
 type Synth = struct { volume Knob; cutoff Knob; }
 type Params = struct { volume Float; cutoff Float; }
@@ -157,6 +159,7 @@ AppKind.description String;
 AppKind.features List[String];
 AppKind.inputs Int;
 AppKind.outputs Int;
+AppKind.notes Bool;
 AppKind.width gui$Px;
 AppKind.height gui$Px;
 AppKind.resizable Bool;
@@ -164,6 +167,7 @@ AppKind.resizable Bool;
 
 - `features` lists CLAP feature names, such as `"instrument"` and `"synthesizer"`.
 - `inputs` and `outputs` are the channel counts of the main audio ports, where `0` means that the plugin has no such port.
+- `notes` is whether the plugin has a note input port. A host sends notes only to a plugin that declares one, and shows the port to the user.
 - `width`, `height` and `resizable` are the window's default size in logical pixels and whether the host may resize it.
 
 `clap` assembles its own `Descriptor` value from these constants. The `Descriptor` type lives in `clap`, because only `clap` builds one.
@@ -203,7 +207,6 @@ Parameter{
 A parameter's entry may leave out `module`, `stepped` and `automatable`, whose constructor entries give defaults ([`types.md`](https://github.com/zane-lang/spec/blob/main/spec/types.md) §3.3). The fields hold:
 
 - `id`, the ID by which `clap` reads and writes the value (§3.3);
-
 - `name`, the name a host shows;
 - `module`, the group path a host shows the parameter under, such as `"Filter"`;
 - `min`, `max` and `default`, the range and the default value;
@@ -212,7 +215,7 @@ A parameter's entry may leave out `module`, `stepped` and `automatable`, whose c
 The parameter type lists its parameters in one associated constant:
 
 ```zane
-Params.list List[clapinfo$Parameter]([
+Params.list List([
     clapinfo$Parameter{id = 1; name = "Volume"; min = 0.0; max = 1.0; default = 0.8;},
     clapinfo$Parameter{id = 2; name = "Cutoff"; module = "Filter"; min = 20.0; max = 20000.0; default = 1000.0;}
 ]);
@@ -372,4 +375,4 @@ clap relies on these language features:
 | Lists of C-compatible structs crossing as `zane_span` | Blocks, events, saved bytes and descriptor strings | [`ffi.md`](https://github.com/zane-lang/spec/blob/main/spec/ffi.md) §3.3, §3.4 |
 | Test packages with `export` lines | The fake host | [`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §7.2 |
 
-The compiler implements all of them as of v0.65.
+The compiler implements all of them as of v0.66.

@@ -1,0 +1,2 @@
+# Build output of `zane build` and `zane test`.
+/out/

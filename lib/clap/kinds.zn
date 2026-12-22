@@ -1,0 +1,77 @@
+package clap[App AppKind];
+
+import std.core$;
+import tessera.gui;
+import clapinfo;
+
+/// The kind of a plugin's app type: its GUI, which holds the widgets for as
+/// long as the plugin instance lives, and the plugin's facts (design §3.1,
+/// §4.1).
+kind AppKind = Type;
+
+/// The type that renders the plugin's audio.
+alias AppKind.Dsp = DspKind;
+/// The type that holds one value for each parameter.
+alias AppKind.Params = ParamsKind;
+
+AppKind();
+/// Handles the frame's `input` and draws the app into `size`, as tessera's
+/// `gui$App` requires.
+gui$Drawn frame(this AppKind, input gui$Input, size gui$Size) mut;
+/// The parameter values the widgets hold.
+AppKind.Params params(this AppKind);
+/// Sets the widgets to the parameter values in `shown`.
+Unit show(this AppKind, shown AppKind.Params) mut;
+
+AppKind.id String;
+AppKind.name String;
+AppKind.vendor String;
+AppKind.url String;
+AppKind.version String;
+AppKind.description String;
+/// CLAP's names of the plugin's features, such as `instrument`.
+AppKind.features List[String];
+/// The channels of the main audio input port, or 0 for no such port.
+AppKind.inputs Int;
+/// The channels of the main audio output port, or 0 for no such port.
+AppKind.outputs Int;
+/// Whether the plugin has a note input port.
+AppKind.notes Bool;
+/// The window's size when it opens.
+AppKind.width gui$Px;
+AppKind.height gui$Px;
+/// Whether the host may resize the window.
+AppKind.resizable Bool;
+
+/// The kind of the type that renders a plugin's audio on the host's audio
+/// thread (design §3.2).
+kind DspKind = #Type;
+
+/// `rate` is the sample rate in hertz, and `maxFrames` the most sample frames
+/// of one call of `render`.
+DspKind(rate Float, maxFrames Int);
+/// Sets the parameter `id` to `value`.
+Unit automate(this DspKind, id Int, value Float) mut;
+Unit noteOn(this DspKind, key Int, channel Int, velocity Float) mut;
+Unit noteOff(this DspKind, key Int, channel Int, velocity Float) mut;
+/// Silences a note at once.
+Unit choke(this DspKind, key Int, channel Int) mut;
+/// Renders `frames` sample frames. `input` and the result each hold the
+/// samples of one channel after those of another.
+List[F32] render(this DspKind, frames Int, input List[F32]) mut;
+/// The value the DSP uses for the parameter `id`.
+Float value(this DspKind, id Int);
+
+/// The kind of the type that holds a plugin's parameter values. The two
+/// threads copy a value of it, so it should hold no list (design §3.3).
+kind ParamsKind = Type;
+
+/// The default values.
+ParamsKind();
+/// The values that `save` encoded in `bytes`.
+ParamsKind.load(bytes List[U8]);
+Float value(this ParamsKind, id Int);
+Unit set(this ParamsKind, id Int, value Float) mut;
+List[U8] save(this ParamsKind);
+/// The parameters' facts, in the order a host lists the parameters.
+ParamsKind.list List[clapinfo$Parameter];

@@ -1,0 +1,38 @@
+package clap[App AppKind];
+
+import std.core$;
+import tessera.gui;
+
+/// The facts of the plugin whose app type is `App` (design §4.1).
+type Descriptor = struct {
+	id String;
+	name String;
+	vendor String;
+	url String;
+	version String;
+	description String;
+	features List[String];
+	inputs Int;
+	outputs Int;
+	notes Bool;
+	width gui$Px;
+	height gui$Px;
+	resizable Bool;
+}
+
+/// Reads the facts from the associated constants of `App`.
+Descriptor() => init{
+	id = App.id;
+	name = App.name;
+	vendor = App.vendor;
+	url = App.url;
+	version = App.version;
+	description = App.description;
+	features = App.features;
+	inputs = App.inputs;
+	outputs = App.outputs;
+	notes = App.notes;
+	width = App.width;
+	height = App.height;
+	resizable = App.resizable;
+}
