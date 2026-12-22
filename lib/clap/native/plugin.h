@@ -21,6 +21,8 @@ extern zane_clap_plugin_facts zane_clap_plugin_info;
 /* A new instance of the plugin for `host`, or null when no memory is left. */
 const clap_plugin_t *zane_clap_plugin_new(const clap_host_t *host);
 
+enum { ZANE_CLAP_CHANNELS = 16, ZANE_CLAP_KEYS = 128 };
+
 /* One plugin instance. */
 typedef struct {
   clap_plugin_t plugin;
@@ -32,6 +34,9 @@ typedef struct {
   float *input; /* max_frames samples for each input channel */
   zane_clap_event *events;
   uint32_t event_capacity;
+  /* The ID that the host gave the last note of each channel and key, plus 1,
+     or 0 for a note without one. */
+  uint32_t note_ids[ZANE_CLAP_CHANNELS][ZANE_CLAP_KEYS];
 } zane_clap_plugin;
 
 zane_clap_plugin *zane_clap_state_of(const clap_plugin_t *plugin);

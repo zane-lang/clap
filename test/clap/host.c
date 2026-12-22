@@ -161,12 +161,12 @@ void host_automate(fake_host *host, int64_t time, int64_t id, double value) {
   };
 }
 
-void host_note(fake_host *host, int64_t action, int64_t time, int64_t key, int64_t channel,
-               double velocity) {
+void host_note(fake_host *host, int64_t action, int64_t time, int64_t id, int64_t key,
+               int64_t channel, double velocity) {
   host->events[host->event_count++].note = (clap_event_note_t){
       .header = {sizeof(clap_event_note_t), (uint32_t)time, CLAP_CORE_EVENT_SPACE_ID,
                  (uint16_t)action, 0},
-      .note_id = -1,
+      .note_id = (int32_t)id,
       .port_index = 0,
       .channel = (int16_t)channel,
       .key = (int16_t)key,

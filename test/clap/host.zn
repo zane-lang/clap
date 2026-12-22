@@ -21,7 +21,7 @@ type Host = #extern{ cType = "fake_host"; global = "fake_host_state"; }
 @primitives$Unit _deactivate(this Host) mut foreign "host_deactivate";
 @primitives$Unit _reset(this Host) mut foreign "host_reset";
 @primitives$Unit _automate(this Host, time @primitives$I64, id @primitives$I64, value @primitives$F64) mut foreign "host_automate";
-@primitives$Unit _note(this Host, action @primitives$I64, time @primitives$I64, key @primitives$I64, channel @primitives$I64, velocity @primitives$F64) mut foreign "host_note";
+@primitives$Unit _note(this Host, action @primitives$I64, time @primitives$I64, id @primitives$I64, key @primitives$I64, channel @primitives$I64, velocity @primitives$F64) mut foreign "host_note";
 @primitives$Bool _process(this Host, frames @primitives$I64) mut foreign "host_process";
 @primitives$F64 _sample(this Host, channel @primitives$I64, frame @primitives$I64) mut foreign "host_sample";
 @primitives$I64 _reports(this Host) mut foreign "host_reports";
@@ -107,7 +107,13 @@ Unit _automate(this Session, time Int, id Int, value Float) mut {
 }
 
 Unit _note(this Session, action Int, time Int, key Int, channel Int, velocity Float) mut {
-	this._host!_note(@primitives$I64(action), @primitives$I64(time), @primitives$I64(key), @primitives$I64(channel), @primitives$F64(velocity));
+	this!_named(~1, action, time, key, channel, velocity);
+	return Unit();
+}
+
+/// A note event whose note the host named `id`.
+Unit _named(this Session, id Int, action Int, time Int, key Int, channel Int, velocity Float) mut {
+	this._host!_note(@primitives$I64(action), @primitives$I64(time), @primitives$I64(id), @primitives$I64(key), @primitives$I64(channel), @primitives$F64(velocity));
 	return Unit();
 }
 
@@ -137,6 +143,19 @@ Unit processing(this Session) mut {
 	this!_automate(2, 7, 0.5);
 	this!_note(0, 2, 60, 0, 0.0);
 	this!check(this!_process(4) and this!_holds(1, 1.0, 0.25) and this!_holds(2, 0.5, 60.0), "two events at one frame both take effect");
+	this!_named(8, 0, 0, 64, 1, 0.5);
+	this!_named(9, 0, 0, 65, 2, 0.5);
+	this!_named(8, 1, 1, ~1, ~1, 0.25);
+	this!_named(8, 1, 2, 65, 2, 0.75);
+	this!_named(7, 1, 3, ~1, ~1, 0.0);
+	this!check(this!_process(4) and this!_holds(0, 0.5, 2065.5) and this!_holds(1, 0.5, 11064.25) and this!_holds(2, 0.5, 12065.75) and this!_holds(3, 0.5, 12065.75), "a note's ID alone ends that note, and an unknown ID none");
+	this!_named(8, 0, 0, 70, 3, 0.5);
+	this!_named(8, 1, 1, ~1, 3, 0.25);
+	this!_note(1, 2, ~1, ~1, 0.0);
+	this!_note(0, 3, ~1, 0, 0.5);
+	this!check(this!_process(4) and this!_holds(0, 0.5, 3070.5) and this!_holds(1, 0.5, 13070.25) and this!_holds(2, 0.5, 8999.0) and this!_holds(3, 0.5, 8999.0), "a note without an ID may stand for every note, and starts only at a key");
+	this!_note(0, 0, 60, 0, 0.0);
+	this!check(this!_process(4) and this!_holds(0, 0.5, 60.0), "a new note follows");
 	this!_automate(4, 7, 0.25);
 	this!check(this!_process(4) and this!_holds(3, 0.5, 60.0) and this!_process(4) and this!_holds(0, 0.25, 60.0), "an event at a block's end takes effect in the next block");
 	this!_automate(0, 99, 0.0);

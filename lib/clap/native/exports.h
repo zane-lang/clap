@@ -13,7 +13,7 @@ typedef struct { zane_span items; } zane_clap_list;
 /* `_Text`: a list of `uint8_t`, without a NUL byte at the end. */
 typedef struct { zane_clap_list bytes; } zane_clap_text;
 
-/* `_ParameterFacts` */
+/* `_ParameterFacts`, whose `default` is a keyword in C. */
 typedef struct {
   int64_t id;
   zane_clap_text name, module;
