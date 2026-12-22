@@ -14,6 +14,7 @@ type Descriptor = struct {
 	features List[String];
 	inputs Int;
 	outputs Int;
+	notes Bool;
 	width gui$Px;
 	height gui$Px;
 	resizable Bool;
@@ -30,6 +31,7 @@ Descriptor() => init{
 	features = App.features;
 	inputs = App.inputs;
 	outputs = App.outputs;
+	notes = App.notes;
 	width = App.width;
 	height = App.height;
 	resizable = App.resizable;

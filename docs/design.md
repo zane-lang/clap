@@ -159,6 +159,7 @@ AppKind.description String;
 AppKind.features List[String];
 AppKind.inputs Int;
 AppKind.outputs Int;
+AppKind.notes Bool;
 AppKind.width gui$Px;
 AppKind.height gui$Px;
 AppKind.resizable Bool;
@@ -166,6 +167,7 @@ AppKind.resizable Bool;
 
 - `features` lists CLAP feature names, such as `"instrument"` and `"synthesizer"`.
 - `inputs` and `outputs` are the channel counts of the main audio ports, where `0` means that the plugin has no such port.
+- `notes` is whether the plugin has a note input port. A host sends notes only to a plugin that declares one, and shows the port to the user.
 - `width`, `height` and `resizable` are the window's default size in logical pixels and whether the host may resize it.
 
 `clap` assembles its own `Descriptor` value from these constants. The `Descriptor` type lives in `clap`, because only `clap` builds one.

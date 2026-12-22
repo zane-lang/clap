@@ -23,6 +23,7 @@ Fake.description String("A plugin for tests");
 Fake.features List([String("audio-effect"), String("stereo")]);
 Fake.inputs Int(2);
 Fake.outputs Int(2);
+Fake.notes Bool(true);
 Fake.width gui$Px(320);
 Fake.height gui$Px(200);
 Fake.resizable Bool(true);

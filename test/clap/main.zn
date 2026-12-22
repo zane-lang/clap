@@ -24,6 +24,7 @@ Unit descriptor(this Checks) mut {
 	this!check(d.description == "A plugin for tests", "the description is the app type's");
 	this!check(d.features:size() == 2 and d.features[1] == "audio-effect" and d.features[2] == "stereo", "the features keep their order");
 	this!check(d.inputs == 2 and d.outputs == 2, "the channel counts are the app type's");
+	this!check(d.notes, "the plugin takes notes");
 	this!check(d.width.value == Float(320) and d.height.value == Float(200), "the window's size is the app type's");
 	this!check(d.resizable, "the window is resizable");
 	return Unit();

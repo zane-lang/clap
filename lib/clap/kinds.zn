@@ -35,6 +35,8 @@ AppKind.features List[String];
 AppKind.inputs Int;
 /// The channels of the main audio output port, or 0 for no such port.
 AppKind.outputs Int;
+/// Whether the plugin has a note input port.
+AppKind.notes Bool;
 /// The window's size when it opens.
 AppKind.width gui$Px;
 AppKind.height gui$Px;
