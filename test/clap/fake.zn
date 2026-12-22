@@ -1,0 +1,95 @@
+package test;
+
+import std.core$;
+import tessera.gui;
+import clapinfo;
+
+/// The fake plugin the tests run: a gain with a second, stepped parameter.
+type Fake = struct {
+	_values Values;
+}
+
+Fake() => init{ _values = Values(); }
+
+alias Fake.Dsp = Gain;
+alias Fake.Params = Values;
+
+Fake.id String("org.example.fake");
+Fake.name String("Fäke");
+Fake.vendor String("Example");
+Fake.url String("https://example.org");
+Fake.version String("1.2.3");
+Fake.description String("A plugin for tests");
+Fake.features List([String("audio-effect"), String("stereo")]);
+Fake.inputs Int(2);
+Fake.outputs Int(2);
+Fake.width gui$Px(320);
+Fake.height gui$Px(200);
+Fake.resizable Bool(true);
+
+gui$Drawn frame(this Fake, input gui$Input, size gui$Size) mut => gui$Drawn();
+
+Values params(this Fake) => this._values;
+
+Unit show(this Fake, shown Values) mut {
+	this._values = shown;
+	return Unit();
+}
+
+type Values = struct {
+	gain Float;
+	mode Float;
+}
+
+Values() => init{ gain = Float(0.5); mode = Float(0); }
+
+Values.load(bytes List[U8]) => Values();
+
+Values.list List([
+	clapinfo$Parameter{id = 7; name = "Gain"; min = 0.0; max = 1.0; default = 0.5;},
+	clapinfo$Parameter{id = 3; name = "Mode"; module = "Extra"; min = 0.0; max = 4.0; default = 0.0; stepped = true; automatable = false;}
+]);
+
+Float value(this Values, id Int) {
+	if(id == 7) {
+		return this.gain;
+	}
+	return this.mode;
+}
+
+Unit set(this Values, id Int, value Float) mut {
+	if(id == 7) {
+		this.gain = value;
+		return Unit();
+	}
+	this.mode = value;
+	return Unit();
+}
+
+List[U8] save(this Values) => String(this.gain):bytes();
+
+type Gain = #struct {
+	_values Values;
+}
+
+Gain(rate Float, maxFrames Int) => init{ _values = Values(); }
+
+Unit automate(this Gain, id Int, value Float) mut {
+	this._values!set(id, value);
+	return Unit();
+}
+
+Unit noteOn(this Gain, key Int, channel Int, velocity Float) mut => Unit();
+Unit noteOff(this Gain, key Int, channel Int, velocity Float) mut => Unit();
+Unit choke(this Gain, key Int, channel Int) mut => Unit();
+
+List[F32] render(this Gain, frames Int, input List[F32]) mut {
+	out List[F32] = List(F32);
+	in(input) {
+		(sample);
+		out!push(F32.round(Float(sample) * this._values.gain));
+	}
+	return out;
+}
+
+Float value(this Gain, id Int) => this._values:value(id);

@@ -1,0 +1,34 @@
+package clapinfo;
+
+import std.core$;
+
+/// The facts of one parameter of a plugin. The plugin's parameter type lists
+/// one `Parameter` for each of its fields in its constant `list` (design
+/// §4.2).
+type Parameter = struct {
+	// The number that names the parameter in a host's saved automation, so it
+	// stays the same in every version of the plugin.
+	id Int;
+	name String;
+	// The group a host shows the parameter under, such as `Filter`.
+	module String;
+	min Float;
+	max Float;
+	default Float;
+	// Whether the parameter takes whole numbers alone.
+	stepped Bool;
+	automatable Bool;
+}
+
+/// A parameter without a group, which takes every number from `min` to `max`
+/// and which the host may automate, unless the call sets those facts.
+Parameter{
+	id Int;
+	name String;
+	module String("");
+	min Float;
+	max Float;
+	default Float;
+	stepped Bool(false);
+	automatable Bool(true);
+} => init{ id; name; module; min; max; default; stepped; automatable; }
