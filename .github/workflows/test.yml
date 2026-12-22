@@ -40,7 +40,14 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Install the pinned compiler
         run: zane toolchain install "$(awk '$1 == "zane-version" { print $2 }' zane.coda)"
-      - run: zane test
+      # The window's libraries, a software Vulkan driver and an X11 display
+      # without a screen.
+      - name: Install the libraries of the window
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libx11-dev libxcursor-dev libxrandr-dev libxext-dev mesa-vulkan-drivers xvfb
+      - run: xvfb-run --auto-servernum zane test
       - run: zane build
       - name: Install clap-validator
         run: |

@@ -6,8 +6,10 @@ import clapinfo;
 
 /// The fake plugin the tests run: a gain with a second, stepped parameter.
 /// The tests act as the user through the window's size: at a height of 1 the
-/// user turns the gain's knob to the width, at 2 the user takes hold of the
-/// knob, and at 3 the user lets go.
+/// user turns the gain's knob to a hundredth of the width, at 2 the user takes
+/// hold of the knob, and at 3 the user lets go. A press sets the gain to its
+/// place across the window, which the app paints white up to the gain and blue
+/// beyond it.
 type Fake = struct {
 	_values Values;
 	_held Bool;
@@ -34,7 +36,7 @@ Fake.resizable Bool(true);
 
 gui$Drawn frame(this Fake, input gui$Input, size gui$Size) mut {
 	if(size.height.value == Float(1)) {
-		this._values.gain = size.width.value;
+		this._values.gain = size.width.value / 100.0;
 	}
 	if(size.height.value == Float(2)) {
 		this._held = Bool(true);
@@ -42,7 +44,22 @@ gui$Drawn frame(this Fake, input gui$Input, size gui$Size) mut {
 	if(size.height.value == Float(3)) {
 		this._held = Bool(false);
 	}
-	return gui$Drawn();
+	in(input.events) {
+		(event);
+		this!_follow(event, size);
+	}
+	drawn gui$Drawn();
+	drawn!gui$rect(gui$Rect(gui$Px(Float(0)), gui$Px(Float(0)), size), gui$Paint(gui$Color.rgb(0, 0, 255)));
+	drawn!gui$rect(gui$Rect(gui$Px(Float(0)), gui$Px(Float(0)), gui$Px(size.width.value * this._values.gain), size.height), gui$Paint(gui$Color.rgb(255, 255, 255)));
+	return drawn;
+}
+
+Unit _follow(this Fake, event gui$Event, size gui$Size) mut => match (event) {
+	click press {
+		this._values.gain = click.at.x.value / size.width.value;
+		return Unit();
+	}
+	[motion, release, wheel, key, text] => Unit();
 }
 
 Values params(this Fake) => this._values;

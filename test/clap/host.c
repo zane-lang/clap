@@ -2,6 +2,12 @@
 
 #include <string.h>
 
+#if defined(__linux__)
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <time.h>
+#endif
+
 /* One copy of the CLAP headers serves the host and the plugin. */
 #include "../../lib/clap/vendor/clap/include/clap/clap.h"
 
@@ -22,6 +28,13 @@ struct fake_host {
   clap_event_param_value_t reports[MAX_EVENTS];
   uint32_t report_count;
   int64_t rescans, flush_requests;
+  /* The plugin's timer, or CLAP_INVALID_ID, and how often the GUI closed and
+     the plugin logged a message. */
+  clap_id timer;
+  int64_t closed, logged;
+  /* The window's connection to X11 and its number. */
+  void *display;
+  unsigned long window;
   uint8_t state[256];
   size_t state_size, state_read;
   float input[CHANNELS][MAX_FRAMES], output[CHANNELS][MAX_FRAMES];
@@ -46,14 +59,72 @@ static const clap_host_params_t host_params = {
     .request_flush = host_request_flush,
 };
 
+/* The host has one timer. */
+static bool CLAP_ABI host_register(const clap_host_t *clap, uint32_t period, clap_id *timer) {
+  fake_host *host = clap->host_data;
+  if (host->timer != CLAP_INVALID_ID || period == 0) return false;
+  *timer = host->timer = 7;
+  return true;
+}
+
+static bool CLAP_ABI host_unregister(const clap_host_t *clap, clap_id timer) {
+  fake_host *host = clap->host_data;
+  if (host->timer != timer) return false;
+  host->timer = CLAP_INVALID_ID;
+  return true;
+}
+
+static const clap_host_timer_support_t host_timer = {
+    .register_timer = host_register,
+    .unregister_timer = host_unregister,
+};
+
+static void CLAP_ABI host_ignore(const clap_host_t *host) { (void)host; }
+
+static bool CLAP_ABI host_refuse(const clap_host_t *host) {
+  (void)host;
+  return false;
+}
+
+static bool CLAP_ABI host_refuse_size(const clap_host_t *host, uint32_t width, uint32_t height) {
+  (void)host, (void)width, (void)height;
+  return false;
+}
+
+static void CLAP_ABI host_gui_closed(const clap_host_t *clap, bool destroyed) {
+  fake_host *host = clap->host_data;
+  if (destroyed) host->closed++;
+}
+
+static const clap_host_gui_t host_gui = {
+    .resize_hints_changed = host_ignore,
+    .request_resize = host_refuse_size,
+    .request_show = host_refuse,
+    .request_hide = host_refuse,
+    .closed = host_gui_closed,
+};
+
+static void CLAP_ABI host_write_log(const clap_host_t *clap, clap_log_severity severity,
+                                    const char *message) {
+  fake_host *host = clap->host_data;
+  if (severity == CLAP_LOG_ERROR && message[0] != '\0') host->logged++;
+}
+
+static const clap_host_log_t host_log = {.log = host_write_log};
+
 static const void *CLAP_ABI host_extension(const clap_host_t *host, const char *id) {
   (void)host;
-  return strcmp(id, CLAP_EXT_PARAMS) == 0 ? &host_params : NULL;
+  if (strcmp(id, CLAP_EXT_PARAMS) == 0) return &host_params;
+  if (strcmp(id, CLAP_EXT_TIMER_SUPPORT) == 0) return &host_timer;
+  if (strcmp(id, CLAP_EXT_GUI) == 0) return &host_gui;
+  if (strcmp(id, CLAP_EXT_LOG) == 0) return &host_log;
+  return NULL;
 }
 
 static void CLAP_ABI host_request(const clap_host_t *host) { (void)host; }
 
 fake_host fake_host_state = {
+    .timer = CLAP_INVALID_ID,
     .clap = {
         .clap_version = CLAP_VERSION_INIT,
         .host_data = &fake_host_state,
@@ -338,13 +409,159 @@ int64_t host_rescans(fake_host *host) { return host->rescans; }
 
 int64_t host_flush_requests(fake_host *host) { return host->flush_requests; }
 
-/* The function that clap's timer calls for each frame. No host reaches it. */
-void zane_clap_plugin_frame(const clap_plugin_t *plugin, double width, double height,
-                            int64_t time);
 
-void host_frame(fake_host *host, double width, double height) {
-  zane_clap_plugin_frame(host->plugin, width, height, 1000000000);
+void host_switch(fake_host *host) {
+  static fake_host other;
+  if (other.factory == NULL) {
+    other = *host;
+    other.plugin = NULL;
+    other.timer = CLAP_INVALID_ID;
+    other.display = NULL;
+    other.closed = other.logged = 0;
+  }
+  fake_host current = *host;
+  *host = other;
+  other = current;
 }
+
+static const clap_plugin_gui_t *gui(fake_host *host) {
+  return host->plugin->get_extension(host->plugin, CLAP_EXT_GUI);
+}
+
+/* The function that clap's timer calls for each frame. No host reaches it. */
+void zane_clap_plugin_frame(const clap_plugin_t *plugin);
+
+void host_frame(fake_host *host, int64_t width, int64_t height) {
+  /* The GUI stays until the host destroys the plugin. */
+  gui(host)->create(host->plugin, CLAP_WINDOW_API_X11, false);
+  gui(host)->set_scale(host->plugin, 1.0);
+  gui(host)->set_size(host->plugin, (uint32_t)width, (uint32_t)height);
+  zane_clap_plugin_frame(host->plugin);
+}
+
+bool host_gui_supports(fake_host *host, const char *api, bool floating) {
+  return gui(host)->is_api_supported(host->plugin, api, floating);
+}
+
+bool host_gui_create(fake_host *host) {
+  const char *api;
+  bool floating;
+  return gui(host)->get_preferred_api(host->plugin, &api, &floating) && !floating &&
+         gui(host)->create(host->plugin, api, floating);
+}
+
+void host_gui_destroy(fake_host *host) { gui(host)->destroy(host->plugin); }
+
+bool host_gui_set_scale(fake_host *host, double scale) {
+  return gui(host)->set_scale(host->plugin, scale);
+}
+
+bool host_gui_measures(fake_host *host, int64_t width, int64_t height) {
+  uint32_t w, h;
+  return gui(host)->get_size(host->plugin, &w, &h) && w == width && h == height;
+}
+
+bool host_gui_set_size(fake_host *host, int64_t width, int64_t height) {
+  return gui(host)->set_size(host->plugin, (uint32_t)width, (uint32_t)height);
+}
+
+bool host_gui_resizable(fake_host *host) {
+  clap_gui_resize_hints_t hints;
+  return gui(host)->can_resize(host->plugin) &&
+         gui(host)->get_resize_hints(host->plugin, &hints) && hints.can_resize_horizontally &&
+         hints.can_resize_vertically && !hints.preserve_aspect_ratio;
+}
+
+bool host_gui_adjusts(fake_host *host, int64_t width, int64_t height, int64_t to_width,
+                      int64_t to_height) {
+  uint32_t w = (uint32_t)width, h = (uint32_t)height;
+  return gui(host)->adjust_size(host->plugin, &w, &h) && w == to_width && h == to_height;
+}
+
+bool host_gui_show(fake_host *host) { return gui(host)->show(host->plugin); }
+bool host_gui_hide(fake_host *host) { return gui(host)->hide(host->plugin); }
+bool host_ticking(fake_host *host) { return host->timer != CLAP_INVALID_ID; }
+int64_t host_closed(fake_host *host) { return host->closed; }
+int64_t host_logged(fake_host *host) { return host->logged; }
+
+#if defined(__linux__)
+
+static void wait_moment(void) { nanosleep(&(struct timespec){.tv_nsec = 10000000}, NULL); }
+
+bool host_window_open(fake_host *host, int64_t width, int64_t height) {
+  Display *d = host->display = XOpenDisplay(NULL);
+  if (d == NULL) return false;
+  /* A window manager would place the window; the test needs it at once. */
+  XSetWindowAttributes a = {.override_redirect = True, .background_pixel = 0xff00ff};
+  host->window = XCreateWindow(d, DefaultRootWindow(d), 0, 0, (unsigned)width, (unsigned)height,
+                               0, CopyFromParent, InputOutput, CopyFromParent,
+                               CWOverrideRedirect | CWBackPixel, &a);
+  XMapRaised(d, host->window);
+  XSync(d, False);
+  return true;
+}
+
+void host_window_close(fake_host *host) {
+  XCloseDisplay(host->display);
+  host->display = NULL;
+}
+
+bool host_gui_embed(fake_host *host) {
+  clap_window_t window = {.api = CLAP_WINDOW_API_X11, .x11 = host->window};
+  return gui(host)->set_parent(host->plugin, &window);
+}
+
+bool host_gui_embed_nowhere(fake_host *host) {
+  clap_window_t window = {.api = CLAP_WINDOW_API_X11, .x11 = 0};
+  return gui(host)->set_parent(host->plugin, &window);
+}
+
+void host_tick(fake_host *host, int64_t frames) {
+  const clap_plugin_timer_support_t *timer =
+      host->plugin->get_extension(host->plugin, CLAP_EXT_TIMER_SUPPORT);
+  for (int64_t i = 0; i < frames && host->timer != CLAP_INVALID_ID; i++) {
+    timer->on_timer(host->plugin, host->timer);
+    wait_moment();
+  }
+}
+
+static Window child(fake_host *host) {
+  Window root, parent, *children = NULL, found = 0;
+  unsigned count = 0;
+  if (XQueryTree(host->display, host->window, &root, &parent, &children, &count) && count > 0)
+    found = children[count - 1];
+  if (children != NULL) XFree(children);
+  return found;
+}
+
+void host_pointer(fake_host *host, int64_t x, int64_t y, bool down) {
+  Window view = child(host);
+  XEvent move = {.xmotion = {.type = MotionNotify, .window = view, .x = (int)x, .y = (int)y,
+                             .same_screen = True}};
+  XEvent press = {.xbutton = {.type = down ? ButtonPress : ButtonRelease, .window = view,
+                              .x = (int)x, .y = (int)y, .button = 1, .same_screen = True}};
+  XSendEvent(host->display, view, False, 0, &move);
+  XSendEvent(host->display, view, False, 0, &press);
+  XSync(host->display, False);
+}
+
+bool host_view_measures(fake_host *host, int64_t width, int64_t height) {
+  XWindowAttributes a;
+  Window view = child(host);
+  return view != 0 && XGetWindowAttributes(host->display, view, &a) && a.width == width &&
+         a.height == height && a.map_state == IsViewable;
+}
+
+int64_t host_pixel(fake_host *host, int64_t x, int64_t y) {
+  XImage *image =
+      XGetImage(host->display, host->window, (int)x, (int)y, 1, 1, AllPlanes, ZPixmap);
+  if (image == NULL) return -1;
+  int64_t color = (int64_t)(XGetPixel(image, 0, 0) & 0xffffff);
+  XDestroyImage(image);
+  return color;
+}
+
+#endif
 
 int64_t host_note_ports(fake_host *host, bool is_input) {
   const clap_plugin_note_ports_t *ports =

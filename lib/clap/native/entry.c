@@ -39,9 +39,7 @@ static char *copied(zane_clap_text text) {
   return copy;
 }
 
-/* Writes `text` into the `capacity` bytes at `out`, with a NUL byte at the
-   end. A text that does not fit loses its last characters, each one whole. */
-static void fill(char *out, size_t capacity, zane_clap_text text) {
+void zane_clap_fill(char *out, size_t capacity, zane_clap_text text) {
   const uint8_t *bytes = text.bytes.items.data;
   size_t size = text.bytes.items.count;
   if (size > capacity - 1) {
@@ -80,8 +78,8 @@ static clap_param_info_t parameter(const zane_clap_parameter_facts *facts) {
       .max_value = facts->max,
       .default_value = facts->initial,
   };
-  fill(info.name, sizeof info.name, facts->name);
-  fill(info.module, sizeof info.module, facts->module);
+  zane_clap_fill(info.name, sizeof info.name, facts->name);
+  zane_clap_fill(info.module, sizeof info.module, facts->module);
   return info;
 }
 
@@ -121,6 +119,9 @@ static bool acquire(void) {
   info->inputs = (uint32_t)facts.inputs;
   info->outputs = (uint32_t)facts.outputs;
   info->notes = facts.notes != 0;
+  info->width = facts.width;
+  info->height = facts.height;
+  info->resizable = facts.resizable != 0;
   return true;
 }
 

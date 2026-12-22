@@ -20,6 +20,7 @@ Unit?@primitives$String main(console @capabilities$Console, host Host) {
 	session!inactiveValues();
 	session!activeValues();
 	session!savedState();
+	session!window();
 	return session:finish() ? message {
 		abort message;
 	}

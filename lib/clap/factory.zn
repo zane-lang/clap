@@ -21,6 +21,9 @@ type _Facts = struct {
 	inputs Int;
 	outputs Int;
 	notes Int;
+	width Float;
+	height Float;
+	resizable Int;
 	parameters List[_ParameterFacts];
 }
 
@@ -66,6 +69,9 @@ _Facts(d Descriptor, parameters List[clapinfo$Parameter]) {
 		inputs = d.inputs;
 		outputs = d.outputs;
 		notes = _flag(d.notes);
+		width = d.width.value;
+		height = d.height.value;
+		resizable = _flag(d.resizable);
 		parameters = facts;
 	}
 }

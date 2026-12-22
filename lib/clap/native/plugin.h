@@ -12,6 +12,8 @@ typedef struct {
   clap_plugin_descriptor_t descriptor;
   uint32_t inputs, outputs;
   bool notes;
+  double width, height; /* the window's default size in logical pixels */
+  bool resizable;
   clap_param_info_t *parameters;
   uint32_t parameter_count;
 } zane_clap_plugin_facts;
@@ -25,13 +27,24 @@ const clap_plugin_t *zane_clap_plugin_new(const clap_host_t *host);
 typedef struct {
   clap_plugin_t plugin;
   const clap_host_t *host;
-  const clap_host_params_t *host_params; /* null when the host has none */
+  /* The host's extensions, each null when the host lacks it. */
+  const clap_host_params_t *host_params;
+  const clap_host_gui_t *host_gui;
+  const clap_host_timer_support_t *host_timer;
+  const clap_host_log_t *host_log;
   void *instance;                        /* the `Instance` of design §5 */
   void *audio; /* the `Audio`, or null while the plugin is inactive */
   uint32_t max_frames;
   float *input; /* max_frames samples for each input channel */
   zane_clap_event *events;
   uint32_t event_capacity;
+  /* Whether the host made the GUI, whether its window is open, and its size in
+     logical pixels. */
+  bool gui, window;
+  double width, height;
+  /* The host's timer, which calls clap for each frame while `ticking`. */
+  clap_id timer;
+  bool ticking;
 } zane_clap_plugin;
 
 zane_clap_plugin *zane_clap_state_of(const clap_plugin_t *plugin);
@@ -40,9 +53,18 @@ zane_clap_plugin *zane_clap_state_of(const clap_plugin_t *plugin);
    Called on the main thread before clap reads the instance's values. */
 void zane_clap_sync(zane_clap_plugin *state);
 
-/* Runs one frame of the app at `time` nanoseconds. */
-void zane_clap_plugin_frame(const clap_plugin_t *plugin, double width, double height,
-                            int64_t time);
+/* Writes `text` into the `capacity` bytes at `out`, with a NUL byte at the
+   end. A text that does not fit loses its last characters, each one whole. */
+void zane_clap_fill(char *out, size_t capacity, zane_clap_text text);
+
+/* Hands the host an error message for its log. */
+void zane_clap_log(zane_clap_plugin *state, zane_clap_text message);
+
+/* Runs one frame of the app and draws it into the window, if one is open. */
+void zane_clap_plugin_frame(const clap_plugin_t *plugin);
+
+/* Closes the GUI, if the host made one. */
+void zane_clap_gui_end(zane_clap_plugin *state);
 
 /* The parameter whose ID is `id`, or null. */
 const clap_param_info_t *zane_clap_parameter(clap_id id);
@@ -61,5 +83,7 @@ void zane_clap_report_all(zane_clap_list reports, const clap_output_events_t *ou
 
 extern const clap_plugin_params_t zane_clap_params;
 extern const clap_plugin_state_t zane_clap_saved_state;
+extern const clap_plugin_gui_t zane_clap_gui;
+extern const clap_plugin_timer_support_t zane_clap_timer;
 
 #endif

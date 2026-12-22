@@ -20,13 +20,13 @@ Unit _flush(this Session) mut {
 
 /// A frame in which the user does nothing.
 Unit _idle(this Session) mut {
-	this._host!_frame(@primitives$F64(320.0), @primitives$F64(200.0));
+	this._host!_frame(@primitives$I64(320), @primitives$I64(200));
 	return Unit();
 }
 
 /// A frame in which the user turns the gain's knob to `gain`.
 Unit _turn(this Session, gain Float) mut {
-	this._host!_frame(@primitives$F64(gain), @primitives$F64(1.0));
+	this._host!_frame(@primitives$I64(Int.truncate(gain * 100.0)), @primitives$I64(1));
 	return Unit();
 }
 
@@ -99,14 +99,14 @@ Unit activeValues(this Session) mut {
 	this!_idle();
 	this!check(this!_process(4) and this!_reportsNothing() and this!_holds(0, 0.5, 0.0), "the replaced edit does not come back");
 	// The user holds the knob still while the host automates it.
-	this._host!_frame(@primitives$F64(0.0), @primitives$F64(2.0));
+	this._host!_frame(@primitives$I64(1), @primitives$I64(2));
 	this!_automate(0, 7, 0.3);
 	this!check(this!_process(4) and this!_reportsNothing(), "taking hold of a knob edits nothing");
 	this!_idle();
 	this!check(this!_process(4) and this!_reportsNothing() and this!_holds(0, 0.3, 0.0), "the host's value wins over a knob the user holds still");
 	this!_turn(1.0);
 	this!check(this!_process(4) and this!_reports(1.0) and this!_holds(0, 1.0, 0.0), "the user's value wins when the held knob turns");
-	this._host!_frame(@primitives$F64(0.0), @primitives$F64(3.0));
+	this._host!_frame(@primitives$I64(1), @primitives$I64(3));
 	this!_automate(0, 3, 2.0);
 	this!check(this!_process(4), "the host automates the mode");
 	this!_turn(0.25);
