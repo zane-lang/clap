@@ -8,6 +8,8 @@
 #include "exports.h"
 #include "plugin.h"
 
+enum { CHANNELS = 16, KEYS = 128 };
+
 typedef struct {
   clap_plugin_t plugin;
   const clap_host_t *host;
@@ -17,6 +19,9 @@ typedef struct {
   float *input; /* max_frames samples for each input channel */
   zane_clap_event *events;
   uint32_t event_capacity;
+  /* The ID that the host gave the last note of each channel and key, plus 1,
+     or 0 for a note without one. */
+  uint32_t note_ids[CHANNELS][KEYS];
 } plugin_state;
 
 static plugin_state *state_of(const clap_plugin_t *plugin) {
@@ -143,9 +148,31 @@ static double accepted(const clap_param_info_t *parameter, double value) {
   return parameter->flags & CLAP_PARAM_IS_STEPPED ? trunc(value) : value;
 }
 
+/* Finds the channel and the key of the note that the host named `id`. */
+static bool find_note(const plugin_state *state, int32_t id, int64_t *channel, int64_t *key) {
+  for (int c = 0; c < CHANNELS; c++)
+    for (int k = 0; k < KEYS; k++)
+      if (state->note_ids[c][k] == (uint32_t)id + 1) {
+        *channel = c;
+        *key = k;
+        return true;
+      }
+  return false;
+}
+
+/* Remembers the ID of a note that starts. Returns false when the host names no
+   channel or no key for it. */
+static bool start_note(plugin_state *state, const clap_event_note_t *note) {
+  if (note->channel < 0 || note->channel >= CHANNELS || note->key < 0 || note->key >= KEYS) return false;
+  int64_t channel, key;
+  if (note->note_id >= 0 && find_note(state, note->note_id, &channel, &key)) state->note_ids[channel][key] = 0;
+  state->note_ids[note->channel][note->key] = note->note_id < 0 ? 0 : (uint32_t)note->note_id + 1;
+  return true;
+}
+
 /* Converts one host event. Returns false for an event the plugin leaves
    alone. */
-static bool convert(const clap_event_header_t *header, zane_clap_event *event) {
+static bool convert(plugin_state *state, const clap_event_header_t *header, zane_clap_event *event) {
   if (header->space_id != CLAP_CORE_EVENT_SPACE_ID) return false;
   event->time = header->time;
   switch (header->type) {
@@ -170,6 +197,11 @@ static bool convert(const clap_event_header_t *header, zane_clap_event *event) {
     event->id = note->key;
     event->channel = note->channel;
     event->value = note->velocity;
+    if (header->type == CLAP_EVENT_NOTE_ON) return start_note(state, note);
+    /* The DSP knows notes by channel and key, and a host may give the ID
+       alone. */
+    if (note->note_id >= 0 && (note->key < 0 || note->channel < 0))
+      return find_note(state, note->note_id, &event->channel, &event->id);
     return true;
   }
   default:
@@ -190,7 +222,7 @@ static int64_t convert_all(plugin_state *state, const clap_input_events_t *in) {
   }
   int64_t count = 0;
   for (uint32_t i = 0; i < size; i++)
-    if (convert(in->get(in, i), &state->events[count])) count++;
+    if (convert(state, in->get(in, i), &state->events[count])) count++;
   return count;
 }
 

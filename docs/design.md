@@ -87,7 +87,7 @@ Float value(this DspKind, id Int);
 | `render` | For each part of a block between events (§6.2) |
 | `value` | At the end of each block, to read the value the DSP uses for each parameter (§7.1) |
 
-A host may end notes without naming each one: a `key` or a `channel` of -1 in `noteOff` and `choke` stands for every key or every channel. CLAP defines the number, and clap passes it on.
+A host may end notes without naming each one: a `key` or a `channel` of -1 in `noteOff` and `choke` stands for every key or every channel. CLAP defines the number, and clap passes it on. A host may also give a note an ID and end it by the ID alone. The DSP knows a note by its key and its channel, so clap holds the last ID of each key and channel and passes on the key and the channel that belong to the ID.
 
 A requirement of `DspKind` names no other kind ([`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.11), so the DSP never receives an `App.Params` value. It receives every parameter value through `automate`, one value at a time, and reports each through `value`. One verb therefore handles the host's automation and the GUI's requests, and the DSP type depends on no other type of the plugin.
 
