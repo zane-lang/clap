@@ -1,0 +1,33 @@
+package gain;
+
+import std.core$;
+import clapinfo;
+
+type Params = struct {
+	_gain Float;
+}
+
+Params(gain Float) => init{ _gain = gain; }
+
+Params() => Params(Float(0.5));
+
+/// Reads the number that `save` wrote. Other bytes give the default values.
+Params.load(bytes List[U8]) {
+	gain Float = String(bytes):parseFloat() ? unreadable {
+		return Params();
+	}
+	return Params(gain);
+}
+
+Params.list List([
+	clapinfo$Parameter{id = 1; name = "Gain"; min = 0.0; max = 1.0; default = 0.5;}
+]);
+
+Float value(this Params, id Int) => this._gain;
+
+Unit set(this Params, id Int, value Float) mut {
+	this._gain = value;
+	return Unit();
+}
+
+List[U8] save(this Params) => String(this._gain):bytes();

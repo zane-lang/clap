@@ -1,6 +1,6 @@
 # clap design
 
-This document records the design of the `clap` and `clapinfo` packages, the decisions behind it and the order of implementation. The repository implements steps 1 and 2 of §11.
+This document records the design of the `clap` and `clapinfo` packages, the decisions behind it and the order of implementation. The repository implements steps 1 to 3 of §11.
 
 ## 1. Goals and scope
 
@@ -86,6 +86,8 @@ Float value(this DspKind, id Int);
 | `noteOn`, `noteOff`, `choke` | At a note event from the host, at its sample position (§6.2) |
 | `render` | For each part of a block between events (§6.2) |
 | `value` | At the end of each block, to read the value the DSP uses for each parameter (§7.1) |
+
+A host may end notes without naming each one: a `key` or a `channel` of -1 in `noteOff` and `choke` stands for every key or every channel. CLAP defines the number, and clap passes it on.
 
 A requirement of `DspKind` names no other kind ([`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.11), so the DSP never receives an `App.Params` value. It receives every parameter value through `automate`, one value at a time, and reports each through `value`. One verb therefore handles the host's automation and the GUI's requests, and the DSP type depends on no other type of the plugin.
 
@@ -266,6 +268,7 @@ clap's C code implements CLAP's `clap_entry`, plugin factory, plugin functions a
 | `zane_clap_activate` | `this Instance`, the sample rate, the largest block size; returns `^Audio` | main | `plugin.activate` |
 | `zane_clap_deactivate` | `^Audio` | main | `plugin.deactivate` |
 | `zane_clap_process` | `this Audio mut`, `instance Instance`, the block | audio | `plugin.process` |
+| `zane_clap_reset` | `this Audio mut` | audio | `plugin.reset` |
 | `zane_clap_flush` | `this Audio mut`, `instance Instance`, the parameter events | audio | `params.flush` while active |
 | `zane_clap_flush_inactive` | `this Instance mut`, the parameter events | main | `params.flush` while inactive |
 | `zane_clap_value` | `this Instance`, a parameter ID | main | `params.get_value` while inactive |
@@ -292,7 +295,9 @@ The parent window crosses as an `I64` holding the native handle (`HWND`, `NSView
 3. It joins the parts' output samples into the output it returns.
 4. For each parameter in `App.Params.list`, it stores `this.dsp:value(id)` in `this.shown`.
 
-Splitting the block makes automation and notes sample-accurate without asking the DSP type to track event positions. A block with no events is one part, and `render` sees the whole block.
+`zane_clap_reset` makes a new DSP, hands it each parameter's value from the current DSP through `automate`, and puts the new DSP in its place. A new DSP holds no voice, filter state or delay line, so `DspKind` needs no requirement for a reset.
+
+Splitting the block makes automation and notes sample-accurate without asking the DSP type to track event positions. A block with no events is one part, and `render` sees the whole block. A part without frames calls no `render`. A `render` that returns too few samples is silent after them, and samples past the last channel's reach no port.
 
 `zane_clap_activate` constructs the DSP with `App.Dsp(rate, maxFrames)`, calls `automate` once for each parameter with its value in `this.request`, and stores the request in `followed`, so the DSP starts from the values the GUI shows.
 

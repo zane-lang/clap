@@ -15,6 +15,7 @@ Unit?@primitives$String main(console @capabilities$Console, host Host) {
 	session!parameters();
 	session!listing();
 	session!instance();
+	session!processing();
 	return session:finish() ? message {
 		abort message;
 	}

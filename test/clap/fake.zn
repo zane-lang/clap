@@ -69,26 +69,44 @@ Unit set(this Values, id Int, value Float) mut {
 
 List[U8] save(this Values) => String(this.gain):bytes();
 
+/// Multiplies the input by the gain, and adds a number that each note call
+/// sets, so the samples show which calls came before them.
 type Gain = #struct {
 	_values Values;
+	_note Float;
 }
 
-Gain(rate Float, maxFrames Int) => init{ _values = Values(); }
+Gain(rate Float, maxFrames Int) => init{ _values = Values(); _note = Float(0); }
 
 Unit automate(this Gain, id Int, value Float) mut {
 	this._values!set(id, value);
 	return Unit();
 }
 
-Unit noteOn(this Gain, key Int, channel Int, velocity Float) mut => Unit();
-Unit noteOff(this Gain, key Int, channel Int, velocity Float) mut => Unit();
-Unit choke(this Gain, key Int, channel Int) mut => Unit();
+Unit noteOn(this Gain, key Int, channel Int, velocity Float) mut {
+	this._note = Float(1000 * channel + key) + velocity;
+	return Unit();
+}
+
+Unit noteOff(this Gain, key Int, channel Int, velocity Float) mut {
+	this._note = Float(10000 + 1000 * channel + key) + velocity;
+	return Unit();
+}
+
+Unit choke(this Gain, key Int, channel Int) mut {
+	this._note = Float(0.25);
+	return Unit();
+}
 
 List[F32] render(this Gain, frames Int, input List[F32]) mut {
 	out List[F32] = List(F32);
 	in(input) {
 		(sample);
-		out!push(F32.round(Float(sample) * this._values.gain));
+		out!push(F32.round(Float(sample) * this._values.gain + this._note));
+	}
+	// In mode 4 the DSP returns one sample, too few for any longer part.
+	if(this._values.mode == Float(4)) {
+		return out:slice(1, 1);
 	}
 	return out;
 }

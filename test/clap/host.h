@@ -31,4 +31,21 @@ zane_bytes host_port_type(fake_host *host, bool is_input);
 /* The number of note ports. */
 int64_t host_note_ports(fake_host *host, bool is_input);
 
+/* Activates the plugin for blocks of at most 64 frames at 48 kHz. */
+bool host_activate(fake_host *host);
+void host_deactivate(fake_host *host);
+void host_reset(fake_host *host);
+
+/* Adds an event to the next block. `action` is 0 for a note on, 1 for a note
+   off and 2 for a choke. */
+void host_automate(fake_host *host, int64_t time, int64_t id, double value);
+void host_note(fake_host *host, int64_t action, int64_t time, int64_t key, int64_t channel,
+               double velocity);
+
+/* Processes a block in which frame i of channel c, both counted from 0, holds
+   the sample 100 * (c + 1) + i. */
+bool host_process(fake_host *host, int64_t frames);
+/* A sample of the last block's output, both counted from 0. */
+double host_sample(fake_host *host, int64_t channel, int64_t frame);
+
 #endif
