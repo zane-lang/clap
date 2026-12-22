@@ -322,7 +322,7 @@ Three `App.Params` values carry a plugin's parameters:
 - `audio._shown.values` holds the values the DSP uses. `process` writes it at the end of each block.
 - The app holds the values its widgets show. `clap` writes them through `show` and reads them through `params`.
 
-Each frame in which the user edits a parameter, and each state load, has the next number as its *revision*. The request keeps the revision of each parameter's last edit and of the last load. `process` hands the DSP each edit and load with a later revision than the one in `audio._shown`, and then stores the request's revision there.
+Each frame in which the user edits a parameter, and each state load, has the next number as its *revision*. The request keeps the revision of each parameter's last edit and of the last load. `process` hands the DSP each edit and load whose revision is later than the revision in `audio._shown`, and then stores the request's revision there.
 
 `zane_clap_follow` brings the main thread's values up to date with the DSP's, and so with the host's automation. It copies the value of each parameter from `audio._shown.values`, except a parameter whose last edit, or a load, has a later revision than the DSP has followed. The main thread's value of such a parameter is newer. clap's C code calls it before every main-thread call that reads the values, so the host reads and saves an edit before the next block has rendered it, and an automated value after the block that applied it.
 
