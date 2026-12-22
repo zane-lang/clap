@@ -24,7 +24,7 @@ The first version supports one main audio input port and one main audio output p
 | How do notes reach the DSP? | As calls at their sample positions; clap splits each block at every note and parameter event (§6.2) |
 | What does a saved project hold? | The `App.Params` value alone, through `params:save()` and `App.Params.load(bytes)` (§9) |
 | How does the GUI draw? | The app's `frame` method returns a `gui$Drawn`, and clap draws it into the host's window with tessera's renderer (§8) |
-| How many frame exports? | One. The host's timer calls it with every event since the last call, and the app caches any state it needs between calls (§8.2) |
+| How many frame exports? | One. The host's timer calls it, and the frame takes every event since the previous frame. The app caches any state it needs between calls (§8.2) |
 | Who reports GUI changes to the host? | clap, by comparing the app's parameters after `show` with its parameters after `frame` (§7.2) |
 
 ## 3. `AppKind`, `DspKind` and `ParamsKind`
@@ -87,7 +87,7 @@ Float value(this DspKind, id Int);
 | `render` | For each part of a block between events (§6.2) |
 | `value` | At the end of each block, to read the value the DSP uses for each parameter (§7.1) |
 
-A host may end notes without naming each one: a `key` or a `channel` of -1 in `noteOff` and `choke` stands for every key or every channel. CLAP defines the number, and clap passes it on.
+A host may end notes without naming each one: a `key` or a `channel` of -1 in `noteOff` and `choke` stands for every key or every channel. CLAP defines the number, and clap passes it on. A host may also give a note an ID and end it by the ID alone. The DSP knows a note by its key and its channel, so clap holds the last ID of each key and channel and passes on the key and the channel that belong to the ID.
 
 A requirement of `DspKind` names no other kind ([`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.11), so the DSP never receives an `App.Params` value. It receives every parameter value through `automate`, one value at a time, and reports each through `value`. One verb therefore handles the host's automation and the user's edits, and the DSP type depends on no other type of the plugin.
 
@@ -223,7 +223,7 @@ Params.list List([
 ]);
 ```
 
-`clap` copies each entry into the parameter info it hands the host. The IDs are stable across plugin versions, because hosts save automation by ID.
+`clap` copies each entry into the parameter info it hands the host. The IDs are stable across plugin versions, because hosts save automation by ID. Each parameter has its own ID, from 0 to 4294967294, because CLAP holds an ID in 32 bits and reserves the largest number.
 
 ## 5. Objects and threads
 
@@ -374,7 +374,7 @@ When the GPU fails, clap writes the reason to the host's log, closes the window,
 
 ### 8.3 Size and scale
 
-The host sets the window's size through `gui.set_size` and its scale through `gui.set_scale`. A host counts a size in physical pixels on Windows and X11, and in logical pixels on macOS, where the host sets no scale. clap's C code keeps the size in logical pixels, divides the host's sizes by the scale, and passes logical pixels to `frame`. A new scale therefore changes the physical size that `gui.get_size` returns, and the app draws the same layout. The default size and whether the host may resize the window come from the app type's facts (§4.1). A resizable window takes every size up to 8192 pixels a side, and another window takes only its own.
+The host sets the window's size through `gui.set_size` and its scale through `gui.set_scale`. A host counts a size in physical pixels on Windows and X11, and in logical pixels on macOS, where the host sets no scale. clap's C code keeps the size in logical pixels, divides the host's sizes by the scale, and passes logical pixels to `frame`. A new scale therefore changes the physical size that `gui.get_size` returns, and the app draws the same layout. The default size and whether the host may resize the window come from the app type's facts (§4.1). A resizable window takes every size from 1 to 8192 pixels a side, and another window takes only its own.
 
 ## 9. State
 
@@ -394,7 +394,7 @@ The `clap` repository's test package plays a host. It declares a fake app type w
 
 The checks of the parameters run frames without a window. The checks of the window run on Linux: the fake host opens an X11 window, embeds the GUI through CLAP's `gui` extension and fires the timer. It sends the view clicks, reads the pixels that its window shows, resizes, scales, hides, closes and reopens the GUI, and opens the windows of two instances at once. They need an X11 display, which may be Xvfb, and a Vulkan driver, which may be Mesa's software driver.
 
-A gain plugin in the repository's `bin/` serves as an example, and the test suite runs it through [clap-validator](https://github.com/free-audio/clap-validator).
+A gain plugin in the repository's `bin/` serves as an example, and CI runs it through [clap-validator](https://github.com/free-audio/clap-validator).
 
 ## 11. Implementation order
 

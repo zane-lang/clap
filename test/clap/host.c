@@ -232,12 +232,12 @@ void host_automate(fake_host *host, int64_t time, int64_t id, double value) {
   };
 }
 
-void host_note(fake_host *host, int64_t action, int64_t time, int64_t key, int64_t channel,
-               double velocity) {
+void host_note(fake_host *host, int64_t action, int64_t time, int64_t id, int64_t key,
+               int64_t channel, double velocity) {
   host->events[host->event_count++].note = (clap_event_note_t){
       .header = {sizeof(clap_event_note_t), (uint32_t)time, CLAP_CORE_EVENT_SPACE_ID,
                  (uint16_t)action, 0},
-      .note_id = -1,
+      .note_id = (int32_t)id,
       .port_index = 0,
       .channel = (int16_t)channel,
       .key = (int16_t)key,
@@ -428,7 +428,8 @@ static const clap_plugin_gui_t *gui(fake_host *host) {
   return host->plugin->get_extension(host->plugin, CLAP_EXT_GUI);
 }
 
-/* The function that clap's timer calls for each frame. No host reaches it. */
+/* The function that clap's timer calls for each frame. `host_frame` calls it
+   without a window, and so without the timer, which no real host can do. */
 void zane_clap_plugin_frame(const clap_plugin_t *plugin);
 
 void host_frame(fake_host *host, int64_t width, int64_t height) {

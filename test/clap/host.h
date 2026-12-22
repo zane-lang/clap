@@ -37,10 +37,10 @@ void host_deactivate(fake_host *host);
 void host_reset(fake_host *host);
 
 /* Adds an event to the next block. `action` is 0 for a note on, 1 for a note
-   off and 2 for a choke. */
+   off and 2 for a choke. `id` names the note, or is -1. */
 void host_automate(fake_host *host, int64_t time, int64_t id, double value);
-void host_note(fake_host *host, int64_t action, int64_t time, int64_t key, int64_t channel,
-               double velocity);
+void host_note(fake_host *host, int64_t action, int64_t time, int64_t id, int64_t key,
+               int64_t channel, double velocity);
 
 /* Processes a block in which frame i of channel c, both counted from 0, holds
    the sample 100 * (c + 1) + i. */

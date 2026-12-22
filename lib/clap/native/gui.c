@@ -119,7 +119,6 @@ static bool CLAP_ABI gui_create(const clap_plugin_t *plugin, const char *api, bo
   if (state->gui || !gui_supports(plugin, api, floating)) return false;
   state->gui = true;
   resize(state, zane_clap_plugin_info.width, zane_clap_plugin_info.height);
-  zane_clap_gui_hide(state->instance, false);
   return true;
 }
 
@@ -156,7 +155,7 @@ static bool CLAP_ABI gui_hints(const clap_plugin_t *plugin, clap_gui_resize_hint
   return true;
 }
 
-/* A resizable window takes any size, and another one keeps its size. */
+/* A resizable window takes any size up to LARGEST_SIDE pixels a side, and another one keeps its size. */
 static bool CLAP_ABI gui_adjust(const clap_plugin_t *plugin, uint32_t *width, uint32_t *height) {
   if (!zane_clap_plugin_info.resizable) return gui_size(plugin, width, height);
   *width = host_side(*width, 1.0);

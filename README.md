@@ -25,7 +25,7 @@ The app is the same type that [tessera](https://github.com/zane-lang/tessera)'s 
 
 ## Building and testing
 
-clap builds with the [`zane`](https://github.com/zane-lang/zane) command; [`.github/workflows/test.yml`](.github/workflows/test.yml) shows how CI installs it. The `zane-version` row of `zane.coda` pins the compiler, and `zane` fetches the standard library and tessera from source. On Linux, a plugin needs the X11 development files. The tests also need a Vulkan driver and an X11 display, which `xvfb-run` gives them on a machine without one. On Debian and Ubuntu:
+clap builds with the [`zane`](https://github.com/zane-lang/zane) command; [`.github/workflows/test.yml`](.github/workflows/test.yml) shows how CI installs it. The `zane-version` row of `zane.coda` pins the compiler, and `zane` fetches the standard library and tessera from source. On Linux, a plugin needs the X11 development files. The tests also need a Vulkan driver and an X11 display. On a machine without a display, `xvfb-run` starts one. On Debian and Ubuntu:
 
 ```sh
 sudo apt-get install libx11-dev libxcursor-dev libxrandr-dev libxext-dev mesa-vulkan-drivers xvfb
