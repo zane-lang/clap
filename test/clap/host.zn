@@ -70,8 +70,8 @@ String _fact(this Session, field Int) mut => String(this._host!_fact(@primitives
 
 /// Creates an instance and reads its ports.
 Unit instance(this Session) mut {
-	input @primitives$Bool = @primitives$Bool(true);
-	output @primitives$Bool = @primitives$Bool(false);
+	input @primitives$Bool = @primitives$Bool(Bool(true));
+	output @primitives$Bool = @primitives$Bool(Bool(false));
 	this!check(Bool(this._host!_open()), "the host opens the file after it closed it");
 	this!check(~Bool(this._host!_create(@primitives$String("org.example.other"))), "the factory makes no plugin of another id");
 	this!check(Bool(this._host!_create(@primitives$String("org.example.fake"))), "the factory makes the plugin");

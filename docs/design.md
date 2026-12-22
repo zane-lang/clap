@@ -223,7 +223,7 @@ Params.list List([
 ]);
 ```
 
-`clap` copies each entry into the parameter info it hands the host. The IDs are stable across plugin versions, because hosts save automation by ID.
+`clap` copies each entry into the parameter info it hands the host. The IDs are stable across plugin versions, because hosts save automation by ID. Each parameter has its own ID, from 0 to 4294967294, because CLAP holds an ID in 32 bits and reserves the largest number.
 
 ## 5. Objects and threads
 
