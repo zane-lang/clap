@@ -16,12 +16,12 @@ The repository holds two library packages:
 
 | Package | Contents |
 | --- | --- |
-| `clap` | The parameterized package `clap[App AppKind]`: `AppKind`, `DspKind` and `ParamsKind`, which the plugin's types satisfy, the exported lambdas, the C code that implements the CLAP interface, and the code that runs a [tessera](https://github.com/zane-lang/tessera) app inside the host's window |
+| `clap` | The parameterized package `clap[App AppKind]`: `AppKind`, `DspKind` and `ParamsKind`, which the plugin's types satisfy, and `Descriptor`, which reads the facts that the app type declares |
 | `clapinfo` | `clapinfo$Parameter`, the facts of one parameter, which the plugin's package lists and `clap` reads |
 
-[`docs/design.md`](docs/design.md) records the design, the decisions behind it and the order of implementation. The repository builds step 1 of the design's §11: `clapinfo$Parameter`, `AppKind`, `DspKind`, `ParamsKind` and `Descriptor`, which holds the plugin's facts. A project cannot build a plugin with it yet.
+[`docs/design.md`](docs/design.md) records the design, the decisions behind it and the order of implementation. The repository builds step 1 of the design's §11: the types in the table. A project cannot build a plugin with it yet.
 
-The app is the same type that tessera's desktop runner opens in a window. Its `frame` method returns a `gui$Drawn`, and clap draws that list in the host's window, so one app runs both as a desktop program and as a plugin.
+The app is the same type that [tessera](https://github.com/zane-lang/tessera)'s desktop runner opens in a window. Its `frame` method returns a `gui$Drawn`, and the design has clap draw that list in the host's window, so one app runs both as a desktop program and as a plugin.
 
 ## Building and testing
 
