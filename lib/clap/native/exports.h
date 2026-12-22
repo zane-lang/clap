@@ -70,7 +70,7 @@ void zane_clap_reset(void *audio);
 void zane_clap_follow(void *instance, const void *audio);
 double zane_clap_value(const void *instance, int64_t id);
 /* Sets the parameters while the plugin is inactive, and returns the
-   zane_clap_report of each edit the host does not know. */
+   zane_clap_report of each edit not reported before. */
 zane_clap_list zane_clap_flush_inactive(void *instance, zane_clap_list events);
 /* The saved bytes stay valid until the next call that changes `instance`. */
 zane_clap_list zane_clap_save(void *instance);

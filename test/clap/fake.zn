@@ -5,7 +5,7 @@ import tessera.gui;
 import clapinfo;
 
 /// The fake plugin the tests run: a gain with a second, stepped parameter.
-/// The window's size tells its GUI what the user does: at a height of 1 the
+/// The tests act as the user through the window's size: at a height of 1 the
 /// user turns the gain's knob to the width, at 2 the user takes hold of the
 /// knob, and at 3 the user lets go.
 type Fake = struct {
@@ -47,7 +47,7 @@ gui$Drawn frame(this Fake, input gui$Input, size gui$Size) mut {
 
 Values params(this Fake) => this._values;
 
-/// The gain's knob has a stop at each quarter, so it shows the nearest one. It
+/// The gain's knob has a stop at each quarter, so it shows the nearest stop. It
 /// ignores the shown value while the user holds it.
 Unit show(this Fake, shown Values) mut {
 	if(this._held) {

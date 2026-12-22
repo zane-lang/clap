@@ -25,7 +25,7 @@ type _Request = struct {
 	// The revision of the last state load.
 	loaded Int;
 	revision Int;
-	// The revision up to which the host knows the edits.
+	// The last revision whose edits clap has reported to the host.
 	reported Int;
 }
 

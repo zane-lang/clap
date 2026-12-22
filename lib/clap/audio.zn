@@ -21,7 +21,7 @@ type _Shown = struct {
 }
 
 /// Makes the DSP and sets each parameter to its value in `request`. The first
-/// block reports the edits that the host does not know yet.
+/// block reports the edits not reported before.
 Audio(rate Float, maxFrames Int, request _Request) {
 	dsp ^App.Dsp = App.Dsp(rate, maxFrames);
 	in(App.Params.list) {
@@ -97,7 +97,7 @@ Int _min(left Int, right Int) {
 }
 
 // Hands the DSP the edits and loads of the main thread since the last call,
-// and returns the edits, which the host must learn about.
+// and returns the edits, which clap reports to the host.
 List[_Report] _follow(this Audio, request _Request) mut {
 	reports List[_Report] = request:_edited(this._shown.revision);
 	loaded Bool = this._shown.revision < request.loaded;
