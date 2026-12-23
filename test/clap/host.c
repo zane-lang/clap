@@ -448,7 +448,7 @@ void host_frame(fake_host *host, int64_t width, int64_t height) {
   zane_clap_plugin_frame(host->plugin);
 }
 
-zane_bytes host_gui_api(fake_host *host) {
+zane_bytes host_gui_preferred(fake_host *host) {
   const char *api = NULL;
   bool floating;
   gui(host)->get_preferred_api(host->plugin, &api, &floating);
@@ -623,6 +623,8 @@ int64_t host_pixel(fake_host *host, int64_t x, int64_t y) {
 }
 
 #endif
+
+zane_bytes host_gui_api(fake_host *host) { return text(clap_window(host->window).api); }
 
 bool host_gui_embed(fake_host *host) {
   clap_window_t window = clap_window(host->window);
