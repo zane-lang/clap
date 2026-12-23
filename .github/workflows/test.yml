@@ -28,7 +28,7 @@ jobs:
         with:
           persist-credentials: false
       # Temporary: zane.coda names this path until tessera has a tag.
-      - run: git clone -q --branch claude/embedded-is-open https://github.com/zane-lang/tessera ../tessera
+      - run: git clone -q https://github.com/zane-lang/tessera ../tessera
       # The installer's own steps, pinned to one release: download the
       # binary and the release's checksums, and refuse a binary whose
       # SHA-256 differs.
@@ -74,7 +74,7 @@ jobs:
         with:
           persist-credentials: false
       # Temporary: zane.coda names this path until tessera has a tag.
-      - run: git clone -q --branch claude/embedded-is-open https://github.com/zane-lang/tessera ../tessera
+      - run: git clone -q https://github.com/zane-lang/tessera ../tessera
       - name: Install zane
         run: |
           base="https://github.com/zane-lang/zane/releases/download/$ZANE_VERSION"
