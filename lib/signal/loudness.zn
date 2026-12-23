@@ -1,0 +1,133 @@
+package signal;
+
+import std.core$;
+import std.math;
+
+/// Measures loudness in LUFS by ITU-R BS.1770-4, for one or two channels.
+type Loudness = struct {
+	// The loudness of the last 0.4 seconds, of the last 3 seconds, and of the
+	// whole signal without its quiet parts. Silence is -200.
+	momentary Float;
+	shortTerm Float;
+	integrated Float;
+	_shelves List[Filter];
+	_passes List[Filter];
+	// The samples of a tenth of a second, how many have arrived, and their power.
+	_hop Int;
+	_filled Int;
+	_power Float;
+	// The mean power of each of the last 30 tenths.
+	_hops List[Float];
+	// The number of measured blocks and their power, by loudness: one place for
+	// each tenth of an LU above -70.
+	_counts List[Int];
+	_powers List[Float];
+}
+
+Loudness(rate Float, channels Int) {
+	shelf Filter = _shelf(rate);
+	pass Filter = _pass(rate);
+	return init{
+		momentary = ~Float(200);
+		shortTerm = ~Float(200);
+		integrated = ~Float(200);
+		_shelves = List(channels, shelf);
+		_passes = List(channels, pass);
+		_hop = math$max(Int(1), Int.truncate(rate / 10.0 + 0.5));
+		_filled = Int(0);
+		_power = Float(0);
+		_hops = List(Float);
+		_counts = List(Int(900), Int(0));
+		_powers = List(Int(900), Float(0));
+	}
+}
+
+// The first filter, which stands for the head: it raises high frequencies.
+Filter _shelf(rate Float) {
+	k Float = math$tan(_pi() * 1681.974450955533 / rate);
+	q Float = Float(0.7071752369554196);
+	high Float = math$pow(Float(10), Float(3.999843853973347) / 20.0);
+	band Float = math$pow(high, Float(0.4996667741545416));
+	square Float = k * k;
+	return Filter._of(high + band * k / q + square, Float(2) * (square - high), high - band * k / q + square, Float(1) + k / q + square, Float(2) * (square - 1.0), Float(1) - k / q + square);
+}
+
+// The second filter, which takes low frequencies out. The standard leaves its
+// first three coefficients undivided.
+Filter _pass(rate Float) {
+	k Float = math$tan(_pi() * 38.13547087602444 / rate);
+	q Float = Float(0.5003270373238773);
+	square Float = k * k;
+	whole Float = Float(1) + k / q + square;
+	return Filter._of(whole, ~Float(2) * whole, whole, whole, Float(2) * (square - 1.0), Float(1) - k / q + square);
+}
+
+/// Takes `frames` samples of each channel. `samples` holds one channel after
+/// another, as clap's `render` does.
+Unit add(this Loudness, samples List[F32], frames Int) mut {
+	loop(frames) {
+		(i);
+		loop(this._shelves:size()) {
+			(c);
+			raw Float = Float(samples[(c - 1) * frames + i]);
+			shaped Float = this._shelves[c]!next(raw);
+			heard Float = this._passes[c]!next(shaped);
+			this._power = this._power + heard * heard;
+		}
+		this._filled = this._filled + 1;
+		if(this._filled == this._hop) {
+			this!_measure();
+		}
+	}
+	return Unit();
+}
+
+// Ends a tenth of a second.
+Unit _measure(this Loudness) mut {
+	mean Float = this._power / Float(this._hop);
+	this._power = Float(0);
+	this._filled = Int(0);
+	this._hops!push(mean);
+	if(30 < this._hops:size()) {
+		this._hops!remove(Int(1));
+	}
+	block Float = _meanOf(this._hops, Int(4));
+	this.momentary = _loudness(block);
+	this.shortTerm = _loudness(_meanOf(this._hops, Int(30)));
+	if(this._hops:size() < 4 or this.momentary < ~Float(70)) {
+		return Unit();
+	}
+	place Int = _place(this.momentary);
+	this._counts[place] = this._counts[place] + 1;
+	this._powers[place] = this._powers[place] + block;
+	whole Float = this:_meanFrom(Int(1));
+	this.integrated = _loudness(this:_meanFrom(_place(_loudness(whole) - 10.0)));
+	return Unit();
+}
+
+Int _place(loudness Float) => math$min(math$max(Int.truncate((loudness + 70.0) * 10.0) + 1, Int(1)), Int(900));
+
+// The mean power of the blocks in the places from `first` on.
+Float _meanFrom(this Loudness, first Int) {
+	count Int = Int(0);
+	power Float = Float(0);
+	loop(first, this._counts:size()) {
+		(i);
+		count = count + this._counts[i];
+		power = power + this._powers[i];
+	}
+	return power / Float(math$max(count, Int(1)));
+}
+
+// The mean of the last `count` numbers, or of all when there are fewer.
+Float _meanOf(hops List[Float], count Int) {
+	used Int = math$min(count, hops:size());
+	sum Float = Float(0);
+	loop(used) {
+		(i);
+		sum = sum + hops[hops:size() + 1 - i];
+	}
+	return sum / Float(math$max(used, Int(1)));
+}
+
+Float _loudness(power Float) => math$max(~Float(200), Float(10) * math$log(math$max(power, Float(0.00000000000000000001))) / math$log(Float(10)) - 0.691);

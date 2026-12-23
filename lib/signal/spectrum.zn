@@ -1,0 +1,123 @@
+package signal;
+
+import std.core$;
+import std.math;
+
+/// The level of each frequency in `samples`, in decibels, where a sine wave from
+/// -1 to 1 has 0 dB. The function reads the last samples, as many as the largest
+/// power of two that fits, and returns half as many levels and one: number `i`
+/// belongs to `(i - 1) * rate / n` hertz, where `n` is the number of samples read.
+List[Float] spectrum(samples List[F32]) {
+	stages Int = Int(0);
+	loop(20) {
+		(i);
+		if(math$shiftLeft(Int(1), i) <= samples:size()) {
+			stages = i;
+		}
+	}
+	size Int = math$shiftLeft(Int(1), stages);
+	real List[Float] = List(size, Float(0));
+	imaginary List[Float] = List(size, Float(0));
+	if(samples:size() < 2) {
+		return List(Float);
+	}
+	skipped Int = samples:size() - size;
+	loop(size) {
+		(i);
+		// A Hann window, which fades the ends out.
+		window Float = 0.5 - 0.5 * math$cos(Float(2) * _pi() * Float(i - 1) / Float(size));
+		real[_swapped(i - 1, stages) + 1] = Float(samples[skipped + i]) * window;
+	}
+	loop(stages) {
+		(stage);
+		half Int = math$shiftLeft(Int(1), stage - 1);
+		loop(half) {
+			(k);
+			angle Float = ~(_pi() * Float(k - 1) / Float(half));
+			c Float = math$cos(angle);
+			s Float = math$sin(angle);
+			loop(size / (half * 2)) {
+				(group);
+				a Int = (group - 1) * half * 2 + k;
+				b Int = a + half;
+				re Float = real[b] * c - imaginary[b] * s;
+				im Float = real[b] * s + imaginary[b] * c;
+				real[b] = real[a] - re;
+				imaginary[b] = imaginary[a] - im;
+				real[a] = real[a] + re;
+				imaginary[a] = imaginary[a] + im;
+			}
+		}
+	}
+	levels List[Float] = List(Float);
+	loop(size / 2 + 1) {
+		(i);
+		// The window halves the amplitude, and the other half of the wave lies at
+		// the negative frequency.
+		levels!push(decibels(math$hypot(real[i], imaginary[i]) * 4.0 / Float(size)));
+	}
+	return levels;
+}
+
+// `index`, counted from 0, with its lowest `bits` bits in the opposite order.
+Int _swapped(index Int, bits Int) {
+	out Int = Int(0);
+	loop(bits) {
+		(i);
+		out = out * 2 + math$bitAnd(math$shiftRight(index, i - 1), Int(1));
+	}
+	return out;
+}
+
+/// The frequency of the note in `samples` in hertz, or 0 for silence and noise.
+/// The function compares the signal with later parts of itself (the method of
+/// McLeod and Wyvill), so half of the samples have to span two periods of the
+/// lowest note.
+Float pitch(samples List[F32], rate Float) {
+	half Int = samples:size() / 2;
+	likeness List[Float] = List(Float);
+	loop(half) {
+		(lag);
+		product Float = Float(0);
+		power Float = Float(0);
+		loop(half) {
+			(i);
+			a Float = Float(samples[i]);
+			b Float = Float(samples[i + lag - 1]);
+			product = product + a * b;
+			power = power + a * a + b * b;
+		}
+		if(~(Float(0.00001) < power)) {
+			return Float(0);
+		}
+		likeness!push(product * 2.0 / power);
+	}
+	// The likeness starts at 1 and has a peak at each whole period. The first
+	// peak that is nearly as high as the highest belongs to the note.
+	falling Bool = Bool(false);
+	highest Float = Float(0);
+	loop(2, half - 1) {
+		(i);
+		falling = falling or likeness[i] < Float(0);
+		if(falling) {
+			highest = math$max(highest, likeness[i]);
+		}
+	}
+	if(highest < 0.8) {
+		return Float(0);
+	}
+	falling = Bool(false);
+	loop(2, half - 1) {
+		(i);
+		falling = falling or likeness[i] < Float(0);
+		here Float = likeness[i];
+		if(falling and highest * 0.9 < here and likeness[i - 1] <= here and likeness[i + 1] < here) {
+			// The peak of the parabola through the three points.
+			before Float = likeness[i - 1];
+			after Float = likeness[i + 1];
+			shift Float = (before - after) / (Float(2) * (before - here * 2.0 + after));
+			return rate / (Float(i - 1) + shift);
+		}
+	}
+	return Float(0);
+}
