@@ -1,6 +1,6 @@
-# Builds clap and runs its test packages with the `zane` command, which
-# installs the compiler that zane.coda pins and fetches std and tessera from
-# source.
+# Builds clap, runs its test packages and validates its example plugin. The
+# `zane` command installs the compiler that zane.coda pins and fetches std and
+# tessera from source.
 name: Test
 
 on:
@@ -14,7 +14,10 @@ permissions:
 env:
   # The version of the `zane` command, which installs and runs the compiler.
   # The compiler's own version comes from the `zane-version` row of zane.coda.
-  ZANE_VERSION: v0.24
+  ZANE_VERSION: v0.25
+  # clap-validator loads the example plugin and checks how it answers a host.
+  CLAP_VALIDATOR_VERSION: 0.3.2
+  CLAP_VALIDATOR_SHA256: 1476ed68f5657e76050e0c4f19790c02d819ecc62c35fd465059d21f05169cb1
 
 jobs:
   test:
@@ -38,3 +41,11 @@ jobs:
       - name: Install the pinned compiler
         run: zane toolchain install "$(awk '$1 == "zane-version" { print $2 }' zane.coda)"
       - run: zane test
+      - run: zane build
+      - name: Install clap-validator
+        run: |
+          curl -fsSL --proto '=https' "https://github.com/free-audio/clap-validator/releases/download/$CLAP_VALIDATOR_VERSION/clap-validator-$CLAP_VALIDATOR_VERSION-ubuntu-18.04.tar.gz" -o clap-validator.tar.gz
+          echo "$CLAP_VALIDATOR_SHA256  clap-validator.tar.gz" | sha256sum --check --strict
+          tar -xzf clap-validator.tar.gz -C "$RUNNER_TEMP"
+          rm clap-validator.tar.gz
+      - run: '"$RUNNER_TEMP/clap-validator" validate out/host/gain.so'

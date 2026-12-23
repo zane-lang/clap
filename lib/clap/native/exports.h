@@ -36,4 +36,22 @@ void zane_clap_factory_destroy(void *factory);
 void *zane_clap_create(void);
 void zane_clap_destroy(void *instance);
 
+/* The numbers of `_Event`'s actions. */
+enum { ZANE_CLAP_AUTOMATION, ZANE_CLAP_NOTE_ON, ZANE_CLAP_NOTE_OFF, ZANE_CLAP_CHOKE };
+
+/* `_Event` */
+typedef struct {
+  int64_t action, time, id, channel;
+  double value;
+} zane_clap_event;
+
+void *zane_clap_activate(const void *instance, double rate, int64_t max_frames);
+void zane_clap_deactivate(void *audio);
+/* `input` and the result hold `float` samples, one channel after another,
+   and `events` holds zane_clap_event in the order of their times. The result
+   stays valid until the next call with `audio`. */
+zane_clap_list zane_clap_process(void *audio, int64_t frames, zane_clap_list input,
+                                 zane_clap_list events);
+void zane_clap_reset(void *audio);
+
 #endif

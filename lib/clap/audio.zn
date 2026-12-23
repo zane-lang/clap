@@ -1,0 +1,139 @@
+package clap[App AppKind];
+
+import std.core$;
+import clapinfo;
+
+/// The part of an active plugin instance that the host's audio thread calls
+/// into (design §5). The host's activation makes one, and its deactivation
+/// ends it.
+type Audio = #struct {
+	_dsp App.Dsp;
+	_rate Float;
+	_maxFrames Int;
+}
+
+/// Makes the DSP and sets each parameter to its value in `values`.
+Audio(rate Float, maxFrames Int, values App.Params) {
+	dsp ^App.Dsp = App.Dsp(rate, maxFrames);
+	in(App.Params.list) {
+		(parameter);
+		dsp!automate(parameter.id, values:value(parameter.id));
+	}
+	return init{ _dsp = dsp; _rate = rate; _maxFrames = maxFrames; }
+}
+
+// A note or a parameter value from the host. The C `struct` in
+// `native/exports.h` has the same fields.
+type _Event = struct {
+	action Int;
+	// The number of sample frames of the block before the event.
+	time Int;
+	// The parameter's ID or the note's key.
+	id Int;
+	channel Int;
+	// The parameter's value or the note's velocity.
+	value Float;
+}
+
+// The actions of events, as `native/exports.h` numbers them.
+_automation Int(0);
+_noteOn Int(1);
+_noteOff Int(2);
+_choke Int(3);
+
+// Hands one event to the DSP.
+Unit _handle(this Audio, event _Event) mut {
+	if(event.action == _automation) {
+		return this._dsp!automate(event.id, event.value);
+	}
+	if(event.action == _noteOn) {
+		return this._dsp!noteOn(event.id, event.channel, event.value);
+	}
+	if(event.action == _noteOff) {
+		return this._dsp!noteOff(event.id, event.channel, event.value);
+	}
+	return this._dsp!choke(event.id, event.channel);
+}
+
+// Renders the `length` frames after the first `start` of a block of `total`
+// frames. `input` holds the whole block's samples.
+List[F32] _render(this Audio, input List[F32], total Int, start Int, length Int) mut {
+	wanted Int = length * App.outputs;
+	samples List[F32] = input;
+	if(length < total) {
+		samples = List(F32);
+		loop(App.inputs) {
+			(channel);
+			samples!appendRange(input, (channel - 1) * total + start + 1, length);
+		}
+	}
+	rendered List[F32] = this._dsp!render(length, samples);
+	if(rendered:size() == wanted) {
+		return rendered;
+	}
+	// A DSP that returns too few samples is silent after them, and the
+	// samples past the last channel's reach no port.
+	fitted List[F32] = List(wanted, F32(0.0));
+	fitted!copyRange(1, rendered, 1, _min(wanted, rendered:size()));
+	return fitted;
+}
+
+Int _min(left Int, right Int) {
+	if(left < right) {
+		return left;
+	}
+	return right;
+}
+
+// Renders one block: a part for the frames before each event, and one for
+// those after the last (design §6.2). A part without frames renders nothing.
+List[F32] _process(this Audio, total Int, input List[F32], events List[_Event]) mut {
+	if(0 < total and events:size() == 0) {
+		return this!_render(input, total, 0, total);
+	}
+	output List[F32] = List(total * App.outputs, F32(0.0));
+	start Int(0);
+	loop(events:size() + 1) {
+		(i);
+		end Int = total;
+		if(~(events:size() < i)) {
+			end = _min(events[i].time, total);
+		}
+		if(start < end) {
+			length Int = end - start;
+			part List[F32] = this!_render(input, total, start, length);
+			loop(App.outputs) {
+				(channel);
+				output!copyRange((channel - 1) * total + start + 1, part, (channel - 1) * length + 1, length);
+			}
+			start = end;
+		}
+		if(~(events:size() < i)) {
+			this!_handle(events[i]);
+		}
+	}
+	return output;
+}
+
+activate ^Audio(this Instance, rate @primitives$F64, maxFrames @primitives$I64) {
+	return Audio(Float(rate), Int(maxFrames), this._values);
+} export "zane_clap_activate";
+
+deactivate @primitives$Unit(audio ^Audio) {
+	return @primitives$Unit();
+} export "zane_clap_deactivate";
+
+process List[F32](this Audio, frames @primitives$I64, input List[F32], events List[_Event]) mut {
+	return this!_process(Int(frames), input, events);
+} export "zane_clap_process";
+
+// A new DSP takes over the values and holds no sound from before.
+reset @primitives$Unit(this Audio) mut {
+	dsp ^App.Dsp = App.Dsp(this._rate, this._maxFrames);
+	in(App.Params.list) {
+		(parameter);
+		dsp!automate(parameter.id, this._dsp:value(parameter.id));
+	}
+	this._dsp = dsp;
+	return @primitives$Unit();
+} export "zane_clap_reset";

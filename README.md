@@ -19,7 +19,7 @@ The repository holds two library packages:
 | `clap` | The parameterized package `clap[App AppKind]`: `AppKind`, `DspKind` and `ParamsKind`, which the plugin's types satisfy, `Descriptor`, which reads the facts that the app type declares, and the C code that implements CLAP |
 | `clapinfo` | `clapinfo$Parameter`, the facts of one parameter, which the plugin's package lists and `clap` reads |
 
-[`docs/design.md`](docs/design.md) records the design, the decisions behind it and the order of implementation. The repository builds steps 1 and 2 of the design's §11. A host lists a plugin built with it, creates instances and reads their ports. The plugin processes no audio yet, so no host can activate it.
+[`docs/design.md`](docs/design.md) records the design, the decisions behind it and the order of implementation. The repository builds steps 1 to 3 of the design's §11. A host lists a plugin built with it, processes audio through it, and sends it notes and automation. The plugin does not offer the host its list of parameters yet, saves no state and opens no window.
 
 The app is the same type that [tessera](https://github.com/zane-lang/tessera)'s desktop runner opens in a window. Its `frame` method returns a `gui$Drawn`, and the design has clap draw that list in the host's window, so one app runs both as a desktop program and as a plugin.
 
@@ -33,6 +33,16 @@ zane test
 ```
 
 The test package `test/clap` declares a fake plugin, checks what `clap` reads from its types, and holds a small host in C that loads the plugin through `clap_entry`.
+
+[`bin/gain`](bin/gain) is an example plugin with one knob. `zane build` puts it into `out/host/gain.so`, or `gain.dylib` on macOS and `gain.dll` on Windows. A host looks for files that end in `.clap`, so install it under such a name:
+
+```sh
+zane build gain
+mkdir -p ~/.clap
+cp out/host/gain.so ~/.clap/gain.clap
+```
+
+CI runs [clap-validator](https://github.com/free-audio/clap-validator) on it.
 
 ## License
 

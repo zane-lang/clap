@@ -6,9 +6,11 @@ import std.core$;
 /// (design §5).
 type Instance = #struct {
 	_app App;
+	// The parameter values that an activation hands the DSP.
+	_values App.Params;
 }
 
-Instance() => init{ _app = App(); }
+Instance() => init{ _app = App(); _values = App.Params(); }
 
 createInstance ^Instance() {
 	return Instance();

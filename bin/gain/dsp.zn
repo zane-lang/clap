@@ -1,0 +1,29 @@
+package gain;
+
+import std.core$;
+
+type Dsp = #struct {
+	_gain Float;
+}
+
+Dsp(rate Float, maxFrames Int) => init{ _gain = Float(0); }
+
+Unit automate(this Dsp, id Int, value Float) mut {
+	this._gain = value;
+	return Unit();
+}
+
+Unit noteOn(this Dsp, key Int, channel Int, velocity Float) mut => Unit();
+Unit noteOff(this Dsp, key Int, channel Int, velocity Float) mut => Unit();
+Unit choke(this Dsp, key Int, channel Int) mut => Unit();
+
+List[F32] render(this Dsp, frames Int, input List[F32]) mut {
+	output List[F32] = List(F32);
+	in(input) {
+		(sample);
+		output!push(F32.round(Float(sample) * this._gain));
+	}
+	return output;
+}
+
+Float value(this Dsp, id Int) => this._gain;

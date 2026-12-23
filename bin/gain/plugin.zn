@@ -1,0 +1,44 @@
+package gain;
+
+import std.core$;
+import tessera.gui;
+import clapinfo;
+
+/// An example plugin: one knob that sets the volume of a stereo signal.
+export clap[Gain];
+
+/// The app: the knob, which holds the value the user sees.
+type Gain = struct {
+	_knob gui$Knob;
+}
+
+Gain() => init{ _knob = gui$Knob(Params():value(1)); }
+
+alias Gain.Dsp = Dsp;
+alias Gain.Params = Params;
+
+Gain.id String("org.zane-lang.gain");
+Gain.name String("Gain");
+Gain.vendor String("The Zane Authors");
+Gain.url String("https://github.com/zane-lang/clap");
+Gain.version String("0.1.0");
+Gain.description String("Sets the volume of a stereo signal");
+Gain.features List([String("audio-effect"), String("utility"), String("stereo")]);
+Gain.inputs Int(2);
+Gain.outputs Int(2);
+Gain.notes Bool(false);
+Gain.width gui$Px(120);
+Gain.height gui$Px(120);
+Gain.resizable Bool(true);
+
+gui$Drawn frame(this Gain, input gui$Input, size gui$Size) mut => this._knob!gui$draw(size, input);
+
+Params params(this Gain) => Params(this._knob.value);
+
+/// The knob keeps the user's value while the user drags it.
+Unit show(this Gain, shown Params) mut {
+	if(~this._knob:gui$dragging()) {
+		this._knob.value = shown:value(1);
+	}
+	return Unit();
+}
