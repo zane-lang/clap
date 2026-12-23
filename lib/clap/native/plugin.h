@@ -30,11 +30,11 @@ enum { ZANE_CLAP_CHANNELS = 16, ZANE_CLAP_KEYS = 128 };
 /* The state of a parameter that clap still has to send to the host: whether the
    user's last edit waits, its value, and whether the user holds the parameter's
    widget. `gesture` is whether clap has sent the start of a gesture without its
-   end. */
+   end, and `ending` whether that gesture has to end before the next event. */
 typedef struct {
   bool waiting;
   double value;
-  bool held, gesture;
+  bool held, gesture, ending;
 } zane_clap_unreported;
 
 /* One plugin instance. */

@@ -161,9 +161,9 @@ List[Mark] marksOf(scale Scale) {
 	marks List[Mark] = List(Mark);
 	in(scale:ticks()) {
 		(value);
-		text String = decimal(value, Int(0));
+		text String = _shortest(value, scale.digits);
 		if(~(value < Float(1000))) {
-			text = decimal(value / 1000.0, Int(0)) + "k";
+			text = _shortest(value / 1000.0, Int(2)) + "k";
 		}
 		if(scale.unit == " dB" and ~(scale.low < value)) {
 			text = String("-inf");
@@ -171,6 +171,21 @@ List[Mark] marksOf(scale Scale) {
 		marks!push(Mark(scale:position(value), text));
 	}
 	return marks;
+}
+
+// `value` with at most `digits` decimal places, and with fewer where they show the
+// same number.
+String _shortest(value Float, digits Int) {
+	needed Int = digits;
+	loop(digits) {
+		(i);
+		// From the most places down to none.
+		scaled Float = value * math$pow(Float(10), Float(digits - i));
+		if(needed == digits - i + 1 and math$abs(scaled - math$floor(scaled + 0.5)) < 0.000001) {
+			needed = digits - i;
+		}
+	}
+	return decimal(value, needed);
 }
 
 /// Lines and texts around a knob, or beside a fader of the same height. The parent

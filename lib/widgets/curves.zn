@@ -307,8 +307,14 @@ Drawn draw(this Curve[S DisplayStyle], size Size, input Input) mut {
 	this.changed = Bool(false);
 	moved Point = this._drag.moved;
 	drag Draggable = this._drag;
-	if(drag.started) {
+	if(drag.started and 0 < this.points:size()) {
 		this!_grab(field, drag.at + ~moved, drag.count == 2);
+	}
+	// The program may replace the points during a drag, for example when the host
+	// loads a state.
+	if(this.points:size() < this._point or ~(this._line < this.points:size())) {
+		this._point = Int(0);
+		this._line = Int(0);
 	}
 	if(~(moved.x.value == 0.0) or ~(moved.y.value == 0.0)) {
 		this!_move(field, _fine(moved, input));
@@ -500,6 +506,10 @@ Drawn draw(this FilterCurve[S DisplayStyle], size Size, input Input) mut {
 		places!push(this:_bandAt(field, band));
 	}
 	moved Point = this._drag.moved;
+	// The program may replace the bands during a drag.
+	if(places:size() < this.chosen) {
+		this.chosen = Int(0);
+	}
 	if(this._drag.started and 0 < places:size()) {
 		near Int = _nearest(places, this._drag.at + ~moved);
 		this.chosen = near;

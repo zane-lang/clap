@@ -166,6 +166,8 @@ Unit refusedReports(this Session) mut {
 	this!check(this!_process(4) and Bool(this._host!_load()), "the host loads a state while a report waits");
 	this!_refuse(Bool(false));
 	this!check(this!_process(4) and this!_reportsNothing() and this!_holds(0, 0.3, 0.0), "a loaded state replaces a refused report");
+	this!_turn(1.0);
+	this!check(Bool(this._host!_load()) and this!_process(4) and this!_reportsNothing() and this!_tells("") and this!_holds(0, 0.3, 0.0), "a loaded state replaces an edit before the next block");
 	this._host!_deactivate();
 	this._host!_forget();
 	this!_end();
@@ -231,6 +233,16 @@ Unit gestures(this Session) mut {
 	this!_refuse(Bool(false));
 	this!check(this!_process(4) and this!_tells("bve") and this!_reports(0.25), "the next block sends the whole gesture");
 	this!check(this!_process(4) and this!_tells(""), "no block repeats it");
+	this!_act(2);
+	this!check(this!_process(4) and this!_tells("b"), "the user takes hold of the knob");
+	this!_refuse(Bool(true));
+	this!_act(3);
+	this!check(this!_process(4), "the host refuses the end of the gesture");
+	this!_act(2);
+	this!_refuse(Bool(false));
+	this!check(this!_process(4) and this!_tells("eb"), "the old gesture ends before the next one starts");
+	this!_act(3);
+	this!check(this!_process(4) and this!_tells("e"), "the next gesture ends too");
 	this._host!_deactivate();
 	this!_end();
 	return Unit();
@@ -307,9 +319,15 @@ Unit appData(this Session) mut {
 	this!_begin();
 	this!check(Bool(this._host!_load()) and Bool(this._host!_activate()) and this!_process(4) and this!_holds(0, 0.5, 16.0), "a new instance loads the data");
 	this._host!_deactivate();
-	// The state holds 8 bytes for the size, then "0.5 0" and "16 ".
-	this._host!_cut(@primitives$I64(6));
-	this!check(~Bool(this._host!_load()), "the plugin refuses a state that ends too early");
+	// The state holds 24 bytes before the parts "0.5 0" and "16 ".
+	this._host!_cut(@primitives$I64(1));
+	this!check(~Bool(this._host!_load()), "the plugin refuses a state that ends in the data");
+	this._host!_cut(@primitives$I64(5));
+	this!check(~Bool(this._host!_load()), "the plugin refuses a state that ends in the parameters");
+	this._host!_blank(@primitives$I64(8));
+	this!check(~Bool(this._host!_load()), "the plugin refuses bytes of another format");
+	this._host!_blank(@primitives$I64(24));
+	this!check(~Bool(this._host!_load()), "the plugin refuses a state without the mark");
 	this._host!_forget();
 	this!_end();
 	return Unit();

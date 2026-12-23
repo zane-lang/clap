@@ -115,6 +115,8 @@ Drawn draw(this ValueBox[S FieldStyle], size Size, input Input) mut {
 	if(twice or focused and input:wentDown(KeyPress.enter)) {
 		text String = this.scale:text(this.scale:value(next));
 		this._typing = Bool(true);
+		// The text field takes the release of the button.
+		this._turn = _Turn();
 		this._field = TextField(text, this.style);
 		this._field.focused = Bool(true);
 		this._field!select(Int(0), text:byteCount());

@@ -16,7 +16,7 @@ type Instance = #struct {
 	_readings List[F32];
 	// The time of the last frame, in seconds.
 	_time Float;
-	// Whether the user holds a mouse button, and whether the app's data changed
+	// Whether the user holds the left mouse button, and whether the app's data changed
 	// since the last call of the host's `mark_dirty`.
 	_pressed Bool;
 	_unsaved Bool;
@@ -41,7 +41,9 @@ Bool _keep(this Instance) mut {
 	if(_isSame(bytes, this._data.bytes)) {
 		return Bool(false);
 	}
-	this._data = _Data(bytes, this._data.revision + 1);
+	revision Int = this._data.revision + 1;
+	this._data = _Data(bytes, revision);
+	this._request.data = revision;
 	return Bool(true);
 }
 
@@ -58,14 +60,18 @@ Bool _isSame(left List[U8], right List[U8]) {
 	return Bool(true);
 }
 
-// Follows the mouse button in one event.
+// Follows the left mouse button, with which the user drags, in one event.
 Unit _hold(this Instance, event gui$Event) mut => match (event) {
-	press {
-		this._pressed = Bool(true);
+	c press {
+		if(c.button == gui$MouseButton.left) {
+			this._pressed = Bool(true);
+		}
 		return Unit();
 	}
-	release {
-		this._pressed = Bool(false);
+	c release {
+		if(c.button == gui$MouseButton.left) {
+			this._pressed = Bool(false);
+		}
 		return Unit();
 	}
 	[motion, wheel, key, text, paste, modifiers, drop, picked] => Unit();
@@ -110,6 +116,8 @@ type _Request = struct {
 	revision Int;
 	// The last revision whose edits clap has reported to the host.
 	reported Int;
+	// The revision of the `_Data` that belongs to these values.
+	data Int;
 }
 
 _Request(values App.Params) => init{
@@ -122,6 +130,7 @@ _Request(values App.Params) => init{
 	loaded = Int(0);
 	revision = Int(0);
 	reported = Int(0);
+	data = Int(0);
 }
 
 // A note call for the DSP, and the revision of the frame in which the user
@@ -382,11 +391,21 @@ load @primitives$Unit(this Instance, params List[U8], data List[U8]) mut {
 	this._app!restore(data);
 	// The app may read data in an older format, and `data` then returns the
 	// current format.
-	this!_keep();
+	bytes List[U8] = this._app:data();
+	if(~_isSame(bytes, this._data.bytes)) {
+		this._data = _Data(bytes, this._data.revision + 1);
+	}
 	this._unsaved = Bool(false);
-	this._request.values = App.Params.load(params);
-	this._request.revision = this._request.revision + 1;
-	this._request.loaded = this._request.revision;
+	// `process` follows the data only together with a request that names its
+	// revision, so one assignment publishes both parts of the state.
+	request _Request = this._request;
+	request.values = App.Params.load(params);
+	request.revision = request.revision + 1;
+	request.loaded = request.revision;
+	request.data = this._data.revision;
+	// The loaded values replace the edits that clap has not reported yet.
+	request.edits = List(App.Params.list:size(), Int(0));
+	this._request = request;
 	return @primitives$Unit();
 } export "zane_clap_load";
 

@@ -163,7 +163,7 @@ Drawn draw(this ModRange[S KnobStyle], size Size, input Input) mut {
 	before Float = this.amount;
 	along Px = Px(Float(400));
 	if(~this.ring) {
-		along = size.height * Float(2);
+		along = _larger(size.height * Float(2), Px(Float(1)));
 	}
 	// The amount from -1 to 1 as a position from 0 to 1.
 	next Float = this._turn!follow((before + 1.0) / 2.0, Float(0.5), Float(0), along, Bool(true), r, own, Bool(false)) * 2.0 - 1.0;

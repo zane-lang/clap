@@ -109,6 +109,9 @@ Drawn draw(this Waveform[S DisplayStyle], size Size, input Input) mut {
 			this.end = high;
 		}
 	}
+	if(~this.selects) {
+		this._drag = Draggable();
+	}
 	if(this.start < this.end) {
 		a Px = this:_place(field, _between(this.start, this.from, this.to));
 		b Px = this:_place(field, _between(this.end, this.from, this.to));
@@ -380,6 +383,12 @@ Size size(this Spectrogram[S DisplayStyle], c Constraints) => c:fit(Size(360, 16
 Drawn draw(this Spectrogram[S DisplayStyle], size Size, input Input) mut {
 	d Drawn();
 	field Rect = d!_display(this.style, size);
+	// Columns with another number of rows have other frequencies.
+	if(0 < this._history:size()) {
+		if(~(this._history[1]:size() == this.rows)) {
+			this._history = List(List[Float]);
+		}
+	}
 	if(0 < this.samples:size()) {
 		levels List[Float] = signal$spectrum(this.samples);
 		column List[Float] = List(Float);

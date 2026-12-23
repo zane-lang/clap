@@ -167,6 +167,23 @@ deactivate @primitives$Unit(audio ^Audio) {
 	return @primitives$Unit();
 } export "zane_clap_deactivate";
 
+// Follows the main thread's request and data. The main thread may change both
+// between the two reads. The next block then follows them, so no block mixes the
+// parts of two states.
+List[_Report] _catchUp(this Audio, request _Request, data _Data) mut {
+	if(~(request.data == data.revision)) {
+		return List(_Report);
+	}
+	if(~(data.revision == this._data.revision)) {
+		this._data = data;
+		this._dsp!receive(data.bytes);
+	}
+	if(request.revision == this._shown.revision) {
+		return List(_Report);
+	}
+	return this!_follow(request);
+}
+
 // What one block gives the host.
 type _Block = struct {
 	samples List[F32];
@@ -176,14 +193,10 @@ type _Block = struct {
 _Block(samples List[F32], reports List[_Report]) => init{ samples; reports; }
 
 process _Block(this Audio, instance Instance, frames @primitives$I64, input List[F32], events List[_Event]) mut {
-	// Reading the revision alone copies no list.
-	if(~(instance._data.revision == this._data.revision)) {
-		this._data = instance._data;
-		this._dsp!receive(this._data.bytes);
-	}
 	reports List[_Report] = List(_Report);
-	if(~(instance._request.revision == this._shown.revision)) {
-		reports = this!_follow(instance._request);
+	// Reading the revisions alone copies no list.
+	if(~(instance._data.revision == this._data.revision and instance._request.revision == this._shown.revision)) {
+		reports = this!_catchUp(instance._request, instance._data);
 	}
 	samples List[F32] = this!_process(Int(frames), input, events);
 	in(App.Params.list) {

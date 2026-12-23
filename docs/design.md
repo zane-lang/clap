@@ -310,6 +310,7 @@ type _Request = struct {   // written by main-thread calls, read by process
     reported Int;          // the last revision whose edits clap has reported
     held List[Bool];       // whether the user holds each parameter's widget
     holds List[Int];       // the revision at which that last changed
+    data Int;              // the revision of the `_Data` that belongs to the values
     playing List[clapinfo$Note]; // the notes that the user holds
     notes List[_Played];   // the note calls that the DSP may still need
 }
@@ -377,7 +378,7 @@ The parent window crosses as an `I64` holding the native handle (`HWND`, `NSView
 
 `zane_clap_process` handles one host block in four steps:
 
-1. It compares the revision of `instance._data` with the revision of the data that the DSP received last. When they differ, it reads the data as a snapshot and calls `this._dsp!receive(data)` (§9.2). It then compares the revision of `instance._request` with the revision in `this._shown`. When they differ, it reads the request as a snapshot, calls `this._dsp!automate(id, value)` for each parameter the user edited since, or for every parameter after a state load, and reports each edited one to the host (§7.2). It also calls `noteOn` and `noteOff` for the notes that the user started and ended in the window since (§7.4). Reading the revision alone copies no list, so a block without a change reads two numbers.
+1. It compares the revision of `instance._data` with the revision of the data that the DSP received last, and the revision of `instance._request` with the revision in `this._shown`. When either differs, it reads the request and the data as snapshots. The main thread may change both between the two reads, so `process` follows them only when the request names the revision of the data, and otherwise leaves them to the next block. For new data, it calls `this._dsp!receive(data)` (§9.2). For a new request, it calls `this._dsp!automate(id, value)` for each parameter the user edited since, or for every parameter after a state load, and reports each edited one to the host (§7.2). It also calls `noteOn` and `noteOff` for the notes that the user started and ended in the window since (§7.4). Reading the revision alone copies no list, so a block without a change reads two numbers.
 2. It splits the block at the sample position of every parameter event and note event from the host. For each part, it calls `this._dsp!render(frames, input)` with the part's length and input samples, then hands the DSP the events at the part's end: `automate` for a parameter event, and `noteOn`, `noteOff` or `choke` for a note event.
 3. It joins the parts' output samples into the output it returns.
 4. For each parameter in `App.Params.list`, it stores `this._dsp:value(id)` in `this._shown`. It then stores `this._dsp:readings()` (§8.4).
@@ -422,7 +423,7 @@ The host's `try_push` may fail, and the DSP follows the edit nevertheless. clap'
 
 An app must therefore change a parameter in `frame` only when the user edits it. An app that animates a knob towards its shown value keeps the animated position in a field of its own, which `params` does not return.
 
-A host groups the edits of one drag into one automation pass, and one step of its undo history, when the plugin marks the drag with *gesture* events. After each frame, clap calls `this._app:held()` and compares the IDs with those of the frame before. A new ID starts a gesture, and an ID that is gone ends it. An edit of a parameter that the user does not hold, such as a click on a switch, becomes a gesture of its own: clap reports its start, the value and its end together. The host's `try_push` may fail for any of the three events, and the next block or flush then continues with that event.
+A host groups the edits of one drag into one automation pass, and one step of its undo history, when the plugin marks the drag with *gesture* events. After each frame, clap calls `this._app:held()` and compares the IDs with those of the frame before. A new ID starts a gesture, and an ID that is gone ends it. An edit of a parameter that the user does not hold, such as a click on a switch, becomes a gesture of its own: clap reports its start, the value and its end together. The host's `try_push` may fail for any of the three events, and the next block or flush then continues with that event. When the user takes hold of the widget again before the host accepts the end, clap sends that end first, and then starts the next gesture.
 
 A window that closes or hides during a drag receives no release of the mouse button. clap therefore runs one more frame before the window goes, whose only event is a release far outside the window. The widgets end their drags in it, and clap ends the gestures.
 
@@ -493,11 +494,11 @@ The host may process several blocks between two frames, or none. The app hears o
 
 ### 9.1 The saved bytes
 
-A saved state holds the bytes of `App.Params.save` and the bytes of the app's `data`. clap's C code writes the size of the first part in 8 bytes, with the lowest byte first, then the first part and then the second.
+A saved state holds the bytes of `App.Params.save` and the bytes of the app's `data`. clap's C code writes the 8 bytes `zaneclap`, the size of each part in 8 bytes with the lowest byte first, then the first part and then the second.
 
 `zane_clap_save` returns `instance._request.values:save()` and `instance._data.bytes`. Before it, clap's C code calls `zane_clap_follow` while the plugin is active (§7.1), so the saved project holds the host's automation and the user's edits, also when the host keeps the window closed.
 
-`zane_clap_load` calls `this._app!restore(data)`, decodes the parameters with `App.Params.load(bytes)`, stores the result in `instance._request.values` and gives the load a revision. The next frame shows the loaded values. The next block hands the DSP the data through `receive` and all of the values through `automate` (§6.2), and reports none of them as an edit. clap's C code then calls the host's `rescan` with `CLAP_PARAM_RESCAN_VALUES`, on which the host reads the values again. `load` and `restore` decide what bytes they cannot read become, such as the defaults of `App.Params()`; versioning the two formats is the plugin author's job. When the size does not fit the state, or the stream fails to deliver it, `state.load` returns false and the current values stay.
+`zane_clap_load` calls `this._app!restore(data)`, decodes the parameters with `App.Params.load(bytes)`, stores the result in `instance._request.values` and gives the load a revision. The next frame shows the loaded values. The next block hands the DSP the data through `receive` and all of the values through `automate` (§6.2), and reports none of them as an edit. clap's C code then calls the host's `rescan` with `CLAP_PARAM_RESCAN_VALUES`, on which the host reads the values again. `load` and `restore` decide what bytes they cannot read become, such as the defaults of `App.Params()`; versioning the two formats is the plugin author's job. A load also discards the edits that clap has not reported yet. When the state does not begin with `zaneclap`, the sizes do not fit the state, or the stream fails to deliver it, `state.load` returns false and the current values stay.
 
 ### 9.2 Data besides the parameters
 
@@ -526,7 +527,7 @@ The DSP reads the height of the curve with `widgets$curveAt(this._points, x)`. A
 
 What `data` leaves out is lost when the project closes. The notes of a `widgets$PianoRoll` belong to the host's own clips, so a plugin leaves them out, and it leaves out what a user expects to start afresh, such as the open page or the scroll position.
 
-After each frame, clap compares the bytes with those of the frame before. When they differ, it stores them with a new revision, and the next block hands them to the DSP. A drag of a point therefore changes the sound while the user drags. clap also calls the host's `mark_dirty`, which marks the project as changed. A host may add a step to its undo history for each call, so clap waits until the user releases the mouse button, and a drag is one step.
+After each frame, clap compares the bytes with those of the frame before. When they differ, it stores them with a new revision, and the next block hands them to the DSP. A drag of a point therefore changes the sound while the user drags. clap also calls the host's `mark_dirty`, which marks the project as changed. A host may add a step to its undo history for each call, so clap waits until the user releases the left mouse button, and a drag is one step.
 
 `receive` runs on the audio thread, except after activation. It reads the bytes and must not read files or wait. `data` runs in each frame, so an app with much data keeps the bytes in a field and writes them again only after a change.
 

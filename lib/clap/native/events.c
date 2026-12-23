@@ -94,7 +94,9 @@ int64_t zane_clap_convert(zane_clap_plugin *state, const clap_input_events_t *in
 }
 
 /* Whether clap has to send the host an event about a parameter. */
-static bool differs(const zane_clap_unreported *edit) { return edit->waiting || edit->held != edit->gesture; }
+static bool differs(const zane_clap_unreported *edit) {
+  return edit->waiting || edit->ending || edit->held != edit->gesture;
+}
 
 /* Starts or ends a gesture, which marks the edits of one drag. */
 static bool mark(const clap_output_events_t *out, clap_id id, bool begins) {
@@ -129,6 +131,10 @@ static bool change(const clap_output_events_t *out, clap_id id, double value) {
    `try_push` may fail for any of the events, and the next call then goes on from
    there. */
 static void report(zane_clap_unreported *edit, clap_id id, const clap_output_events_t *out) {
+  if (edit->ending) {
+    if (!mark(out, id, false)) return;
+    edit->ending = edit->gesture = false;
+  }
   if ((edit->held || edit->waiting) && !edit->gesture) {
     if (!mark(out, id, true)) return;
     edit->gesture = true;
@@ -163,6 +169,8 @@ void zane_clap_report_all(zane_clap_plugin *state, int64_t count, zane_clap_list
   const zane_clap_report *edits = reports.items.data;
   for (size_t i = 0; i < reports.items.count; i++) {
     zane_clap_unreported *edit = &state->unreported[index_of(edits[i].id)];
+    /* `try_push` failed for the end of the last drag, and the user acts again. */
+    if (edit->gesture && !edit->held && (edits[i].held || edits[i].edited)) edit->ending = true;
     edit->held = edits[i].held;
     if (!edits[i].edited) continue;
     edit->waiting = true;

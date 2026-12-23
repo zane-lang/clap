@@ -46,10 +46,10 @@ Drawn draw(this MultiSlider[S DisplayStyle], size Size, input Input) mut {
 	this._drag!update(r, input);
 	this.changed = Bool(false);
 	drag Draggable = this._drag;
-	if(drag.started) {
+	if(drag.started or ~(this._touched:size() == count)) {
 		this._touched = List(count, Bool(false));
 	}
-	if(0 < count and (drag.started or drag.dragging and ~(drag.moved.x.value == 0.0 and drag.moved.y.value == 0.0))) {
+	if(0 < count and (drag.started or ~(drag.moved.x.value == 0.0 and drag.moved.y.value == 0.0))) {
 		this!_stroke(field, drag.at + ~drag.moved, drag.at);
 		if(drag.started and drag.count == 2) {
 			this.values[_columnAt(field, drag.at, count)] = Float(0);
@@ -138,6 +138,11 @@ Drawn draw(this StepSequencer[S DisplayStyle], size Size, input Input) mut {
 	drag Draggable = this._drag;
 	from Point = drag.at + ~drag.moved;
 	pressed Int = this:_stepAt(r, from);
+	// The program may replace the steps during a drag.
+	if(~(this._touched:size() == this.steps:size())) {
+		this._touched = List(this.steps:size(), Bool(false));
+		this._tuned = Int(0);
+	}
 	if(drag.started) {
 		this._touched = List(this.steps:size(), Bool(false));
 		this._tuned = Int(0);
@@ -258,16 +263,28 @@ Drawn draw(this ModMatrix[S DisplayStyle], size Size, input Input) mut {
 	width Px = size.width / Float(columns + 1);
 	height Px = size.height / Float(this.sources:size() + 1);
 	table Rect = Rect(width, height, size.width - width, size.height - height);
+	// The program may replace the amounts during a drag.
+	if(this.amounts:size() < this._cell) {
+		this._turn = _Turn();
+	}
 	if(~this._turn.drag.dragging) {
-		// The cell under the pointer, or under the press that came before the
-		// pointer moved on.
-		this._cell = Int(0);
+		// The cell under the press, or else under the pointer, which may have moved
+		// on since the press.
+		over Int = Int(0);
+		pressed Int = Int(0);
 		loop(this.amounts:size()) {
 			(i);
 			r Rect = this:_cellAt(i, width, height);
-			if(input:over(r) or input:pressedIn(r)) {
-				this._cell = i;
+			if(input:over(r)) {
+				over = i;
 			}
+			if(input:pressedIn(r)) {
+				pressed = i;
+			}
+		}
+		this._cell = over;
+		if(0 < pressed) {
+			this._cell = pressed;
 		}
 	}
 	cell Int = this._cell;

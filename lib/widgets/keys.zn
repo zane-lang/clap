@@ -115,10 +115,21 @@ Drawn draw(this Keyboard[S KeyStyle], size Size, input Input) mut {
 			d!_key(this.style, this:_keyRect(key, size), key, this:_stateOf(key, over));
 		}
 	}
-	if(input:released()) {
-		this._held = Bool(false);
+	held Bool = this._held;
+	in(input.events) {
+		(e);
+		held = _holdsAfter(e, r, held);
 	}
+	this._held = held;
 	return d;
+}
+
+// Whether the user holds the left button after the event `e`, in a press that began
+// in `r`.
+Bool _holdsAfter(e Event, r Rect, held Bool) => match (e) {
+	c press => held and ~(c.button == MouseButton.left) or c.button == MouseButton.left and r:contains(c.at);
+	c release => held and ~(c.button == MouseButton.left);
+	[motion, wheel, key, text, paste, modifiers, drop, picked] => held;
 }
 
 State _stateOf(this Keyboard[S KeyStyle], key Int, over Int) {
@@ -387,6 +398,11 @@ Unit _follow(this PianoRoll[S RollStyle], moved Point) mut {
 	if(action == _RollAction.none) {
 		return Unit();
 	}
+	// The program may replace the notes during a drag.
+	if(~(this._before:size() == this.notes:size())) {
+		this._action = _RollAction.none;
+		return Unit();
+	}
 	beats Float = moved.x / this.beatWidth;
 	keys Int = ~Int.truncate(math$floor(moved.y / this.keyHeight + 0.5));
 	area Rect = _spanned(this._pressed, this._pressed + moved);
@@ -404,7 +420,9 @@ Unit _follow(this PianoRoll[S RollStyle], moved Point) mut {
 			this.changed = Bool(true);
 		}
 		if(note.chosen and action == _RollAction.stretch) {
-			least Float = math$max(this.snap, Float(0.0625));
+			// The shortest length also fits between the start and the end of the clip.
+			room Float = math$max(this.length - note.start, note.length);
+			least Float = math$min(math$max(this.snap, Float(0.0625)), room);
 			end Float = math$min(this:_snapped(note.start + note.length + beats), this.length);
 			this.notes[i].length = math$max(least, end - note.start);
 			this.changed = Bool(true);

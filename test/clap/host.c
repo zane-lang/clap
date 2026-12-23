@@ -434,6 +434,12 @@ bool host_load(fake_host *host) {
 
 void host_forget(fake_host *host) { host->state_size = 0; }
 
+/* Makes the saved state `bytes` zero bytes. */
+void host_blank(fake_host *host, int64_t bytes) {
+  host->state_size = (size_t)bytes;
+  memset(host->state, 0, host->state_size);
+}
+
 void host_cut(fake_host *host, int64_t bytes) { host->state_size -= (size_t)bytes; }
 
 int64_t host_changes(fake_host *host) { return host->changes; }
