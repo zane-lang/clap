@@ -77,7 +77,12 @@ Unit window(this Session) mut {
 	api String = String(this._host!_guiApi());
 	this!check(String(this._host!_guiPreferred()) == api and this!_supports(api, Bool(false)) and ~this!_supports(api, Bool(true)) and ~this!_supports("cocoa", Bool(false)), "the plugin embeds its window in one of the window system");
 	this!check(~this!_measures(320, 200) and ~Bool(this._host!_guiShow()), "a plugin without a GUI has no window");
-	this!check(Bool(this._host!_windowOpen(@primitives$I64(400), @primitives$I64(300))), "the tests need a display");
+	opened Bool = Bool(this._host!_windowOpen(@primitives$I64(400), @primitives$I64(300)));
+	this!check(opened, "the tests need a display");
+	if(~opened) {
+		this!_end();
+		return Unit();
+	}
 	this!check(Bool(this._host!_guiCreate()) and ~Bool(this._host!_guiCreate()), "the host makes one GUI");
 	this!check(this!_scales(2.0) and this!_measures(640, 400), "the size follows the host's scale");
 	this!check(~this!_scales(0.0) and this!_scales(1.0) and this!_measures(320, 200), "the plugin refuses a scale of 0");
@@ -119,9 +124,9 @@ Unit window(this Session) mut {
 	this!check(this!_scales(1.5) and this!_measures(300, 150) and this!_shows(220, white) and this!_shows(230, blue) and this!_covers(300, 150), "a scaled window keeps its logical size");
 
 	// Hidden and shown.
-	this!check(Bool(this._host!_guiHide()) and ~Bool(this._host!_ticking()) and ~this!_covers(300, 150), "a hidden window runs no frames");
+	this!check(Bool(this._host!_guiHide()) and ~Bool(this._host!_ticking()) and Bool(this._host!_viewHides()), "a hidden window runs no frames");
 	this!_refuse(Bool(true));
-	this!check(~Bool(this._host!_guiShow()) and ~this!_covers(300, 150), "a window stays hidden when the host refuses its timer");
+	this!check(~Bool(this._host!_guiShow()) and Bool(this._host!_viewHides()), "a window stays hidden when the host refuses its timer");
 	this!_refuse(Bool(false));
 	this!check(Bool(this._host!_guiShow()) and Bool(this._host!_ticking()) and this!_shows(220, white) and this!_covers(300, 150), "the window shows again");
 

@@ -132,6 +132,10 @@ void host_tick(fake_host *host, int64_t frames);
 void host_pointer(fake_host *host, int64_t x, int64_t y, bool down);
 /* Whether the window system shows the plugin's window at this size. */
 bool host_view_measures(fake_host *host, int64_t width, int64_t height);
+/* Waits up to a second until the window system hides the plugin's window, and
+   returns whether it did. X11 may still show the window when the plugin's request
+   to hide it returns. */
+bool host_view_hides(fake_host *host);
 /* The color 0xRRGGBB that the host's window shows at (x, y). */
 int64_t host_pixel(fake_host *host, int64_t x, int64_t y);
 
