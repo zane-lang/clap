@@ -299,6 +299,9 @@ Drawn draw(this PianoRoll[S RollStyle], size Size, input Input) mut {
 	return d;
 }
 
+// The first beat in view when the clip's end is at the right edge.
+Float _lastFrom(this PianoRoll[S RollStyle], space Rect) => math$max(Float(0), this.length - space.width / this.beatWidth);
+
 Unit _scroll(this PianoRoll[S RollStyle], input Input, space Rect) mut {
 	by Float = input:scrolled().y.value / 48.0;
 	if(~input:over(space) or by == Float(0)) {
@@ -311,11 +314,11 @@ Unit _scroll(this PianoRoll[S RollStyle], input Input, space Rect) mut {
 		old Float = this.beatWidth.value;
 		next Float = _between(old * math$pow(Float(1.2), ~by), Float(6), Float(400));
 		this.beatWidth = Px(next);
-		this.from = math$max(Float(0), this.from + at / old - at / next);
+		this.from = _between(this.from + at / old - at / next, Float(0), this:_lastFrom(space));
 		return Unit();
 	}
 	if(held.shift) {
-		this.from = _between(this.from + by, Float(0), math$max(Float(0), this.length - 1.0));
+		this.from = _between(this.from + by, Float(0), this:_lastFrom(space));
 		return Unit();
 	}
 	shown Int = Int.truncate(space.height / this.keyHeight);

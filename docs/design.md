@@ -444,7 +444,7 @@ type Note = struct {
 
 After each frame, clap compares the list with the list of the frame before. For each note that is new, it records a call of `noteOn`, and for each note that is gone, a call of `noteOff`. The next block makes the calls at its start, so the DSP handles these notes as it handles the host's. clap does not report them to the host, and a host therefore records none of them.
 
-While the plugin is inactive, no DSP plays the notes. clap keeps the last 256 calls for a DSP that has not followed them yet, and a DSP plays no note that the user started before the activation.
+While the plugin is inactive, no DSP plays the notes. clap keeps the calls for a DSP that has not followed them yet. When more than 256 calls wait, clap keeps the last call of each note alone, so no note goes on after its end. A DSP plays no note that the user started before the activation.
 
 ## 8. The window
 

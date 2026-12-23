@@ -42,8 +42,8 @@ type Trail = struct {
 	_oldest Int;
 }
 
-/// Keeps the last `count` samples.
-Trail(count Int) => init{ _samples = List(count, F32(0.0)); _oldest = Int(1); }
+/// Keeps the last `count` samples, and at least one.
+Trail(count Int) => init{ _samples = List(math$max(count, Int(1)), F32(0.0)); _oldest = Int(1); }
 
 /// Takes the `count` samples of `samples` after the first `skipped`.
 Unit add(this Trail, samples List[F32], skipped Int, count Int) mut {

@@ -54,6 +54,9 @@ gui$Drawn frame(this Fake, input gui$Input, size gui$Size) mut {
 	if(size.height.value == Float(4)) {
 		this._playing!push(clapinfo$Note(2, 1, Float(0.5)));
 	}
+	if(size.height.value == Float(7)) {
+		this._playing!push(clapinfo$Note(3, 1, Float(0.5)));
+	}
 	if(size.height.value == Float(5)) {
 		this._values.gain = this._reading;
 	}
@@ -176,14 +179,16 @@ Unit set(this Values, id Int, value Float) mut {
 List[U8] save(this Values) => (String(this.gain) + " " + String(this.mode)):bytes();
 
 /// Multiplies the input by the gain, and adds a number that each note call
-/// sets and the app's shape, so the samples show which calls came before them.
+/// sets and the app's shape, so the samples show which calls came before them. A
+/// note that ends while key 3 sounds adds a quarter more.
 type Gain = #struct {
 	_values Values;
+	_keys List[Int];
 	_note Float;
 	_shape Float;
 }
 
-Gain(rate Float, maxFrames Int) => init{ _values = Values(); _note = Float(0); _shape = Float(0); }
+Gain(rate Float, maxFrames Int) => init{ _values = Values(); _keys = List(Int); _note = Float(0); _shape = Float(0); }
 
 Unit automate(this Gain, id Int, value Float) mut {
 	this._values!set(id, value);
@@ -197,16 +202,29 @@ Unit receive(this Gain, data List[U8]) mut {
 
 Unit noteOn(this Gain, key Int, channel Int, velocity Float) mut {
 	this._note = Float(1000 * channel + key) + velocity;
+	this._keys!push(key);
 	return Unit();
 }
 
 Unit noteOff(this Gain, key Int, channel Int, velocity Float) mut {
 	this._note = Float(10000 + 1000 * channel + key) + velocity;
+	sounding List[Int] = List(Int);
+	in(this._keys) {
+		(other);
+		if(~(other == key or key == ~1)) {
+			sounding!push(other);
+		}
+	}
+	this._keys = sounding;
+	if(sounding:contains(Int(3))) {
+		this._note = this._note + 0.25;
+	}
 	return Unit();
 }
 
 Unit choke(this Gain, key Int, channel Int) mut {
 	this._note = Float(0.25);
+	this._keys = List(Int);
 	return Unit();
 }
 

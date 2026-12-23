@@ -67,6 +67,9 @@ kind DspKind = #Type;
 DspKind(rate Float, maxFrames Int);
 /// Sets the parameter `id` to `value`.
 Unit automate(this DspKind, id Int, value Float) mut;
+/// Takes the bytes that the app's `data` returned, after activation and whenever
+/// they change. The method runs on the audio thread, so it must not wait.
+Unit receive(this DspKind, data List[U8]) mut;
 Unit noteOn(this DspKind, key Int, channel Int, velocity Float) mut;
 /// A `key` or a `channel` of -1 stands for every key or every channel, as it
 /// does in `choke`.

@@ -252,6 +252,14 @@ Unit playedNotes(this Session) mut {
 	this!_act(4);
 	this!_idle();
 	this!check(this!_process(4) and this!_holds(0, 0.5, 11002.5), "a note between two blocks starts and ends");
+	this!_act(7);
+	this!check(this!_process(4) and this!_holds(0, 0.5, 1003.5), "the DSP plays another note");
+	loop(200) {
+		(i);
+		this!_act(4);
+		this!_idle();
+	}
+	this!check(this!_process(4) and this!_holds(0, 0.5, 11002.5), "a note ends although hundreds of calls follow its end");
 	this._host!_deactivate();
 	this!_end();
 	return Unit();

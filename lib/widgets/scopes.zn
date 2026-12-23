@@ -391,8 +391,9 @@ Drawn draw(this Spectrogram[S DisplayStyle], size Size, input Input) mut {
 		}
 		this._history!push(column);
 	}
-	if(this.columns < this._history:size()) {
-		this._history!remove(Int(1));
+	extra Int = this._history:size() - math$max(this.columns, Int(0));
+	if(0 < extra) {
+		this._history = this._history:slice(extra + 1, this._history:size() - extra);
 	}
 	width Px = field.width / Float(this.columns);
 	height Px = field.height / Float(this.rows);

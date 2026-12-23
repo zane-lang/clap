@@ -13,6 +13,10 @@ Bool hasGain(this FilterShape) => match (this) {
 	[lowPass, highPass, bandPass, notch] => Bool(false);
 }
 
+/// The highest frequency that a `Filter` takes at the sample rate `rate`, both in
+/// hertz. It lies just below half of the rate, where the formulas end.
+Float highestFrequency(rate Float) => rate * 0.499;
+
 /// A filter of the second order, with the formulas of Robert Bristow-Johnson's
 /// Audio EQ Cookbook. `next` filters one sample, and `gainAt` returns the
 /// response, which an equalizer draws.
@@ -29,9 +33,10 @@ type Filter = struct {
 }
 
 /// `frequency` and the sample rate `rate` are in hertz, `gain` in decibels, and
-/// `q` is the width: 0.7071 is a filter without a peak.
+/// `q` is the width: 0.7071 is a filter without a peak. A frequency above
+/// `highestFrequency(rate)` counts as that one.
 Filter(shape FilterShape, frequency Float, gain Float, q Float, rate Float) {
-	angle Float = Float(2) * _pi() * math$min(frequency, rate * 0.499) / rate;
+	angle Float = Float(2) * _pi() * math$min(frequency, highestFrequency(rate)) / rate;
 	c Float = math$cos(angle);
 	alpha Float = math$sin(angle) / (Float(2) * math$max(q, Float(0.01)));
 	a Float = math$pow(Float(10), gain / 40.0);

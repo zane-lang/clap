@@ -315,21 +315,27 @@ type Tuner[S MeterStyle] = struct {
 Tuner[S](style S MeterStyle) => init{ frequency = Float(0); reference = Float(440); style; }
 Tuner[AudioStyle]() => Tuner(AudioStyle());
 
-/// The MIDI key nearest to the frequency, or -1 for no note.
+/// The MIDI key nearest to the frequency, or -1 for no note and for a frequency
+/// beyond the keys 0 to 127.
 Int key(this Tuner[S MeterStyle]) {
 	if(~(Float(0) < this.frequency)) {
 		return Int(~1);
 	}
-	return Int.truncate(math$floor(this:_pitch() + 0.5));
+	pitch Float = math$floor(this:_pitch() + 0.5);
+	if(pitch < 0.0 or Float(127) < pitch) {
+		return Int(~1);
+	}
+	return Int.truncate(pitch);
 }
 
 /// The hundredths of a semitone between the note and the frequency, from -50 to
 /// 50.
 Float cents(this Tuner[S MeterStyle]) {
-	if(~(Float(0) < this.frequency)) {
+	key Int = this:key();
+	if(key < 0) {
 		return Float(0);
 	}
-	return (this:_pitch() - Float(this:key())) * 100.0;
+	return (this:_pitch() - Float(key)) * 100.0;
 }
 
 Float _pitch(this Tuner[S MeterStyle]) => Float(69) + Float(12) * math$log(this.frequency / this.reference) / math$log(Float(2));

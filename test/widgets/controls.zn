@@ -32,6 +32,9 @@ Unit scales(this Checks) mut {
 	wide widgets$Scale = widgets$Scale.frequency(Float(20), Float(20000));
 	this!check(wide:widgets$text(wide:widgets$value(Float(0.5))) == "632 Hz", "a frequency scale is logarithmic");
 	this!check(tone:widgets$parse("2.5k", Float(1)) == Float(2500) and tone:widgets$parse("loud", Float(33)) == Float(33) and tone:widgets$parse("90000 Hz", Float(1)) == Float(20480), "a scale reads what the user types");
+	this!check(tone:widgets$parse("k", Float(33)) == Float(33) and tone:widgets$parse("-", Float(33)) == Float(33) and level:widgets$parse("info", Float(3)) == Float(3), "a text without a number changes nothing");
+	this!check(level:widgets$parse("-inf dB", Float(3)) == ~Float(60) and tone:widgets$parse("-inf", Float(33)) == Float(33), "only decibels go down to silence");
+	this!check(widgets$Scale.linear(Float(2), Float(2), "", Int(0)):widgets$ticks():size() == 1, "a scale of one value has one mark");
 	steps widgets$Scale = widgets$Scale.stepped(Float(1), Float(5));
 	this!check(steps:widgets$value(Float(0.6)) == Float(3) and steps:widgets$step() == Float(0.25) and steps:widgets$text(Float(3)) == "3", "a stepped scale has whole numbers");
 	return Unit();
@@ -199,6 +202,12 @@ Unit parameters(this Checks) mut {
 	third gui$Px = rows.height * Float(0.84);
 	list!widgets$draw(rows, wheelFrame(gui$Point(gui$Px(Float(180)), third), ~Float(48)));
 	this!check(list:widgets$value(2) == Float(4), "a stepped parameter moves by whole numbers");
+	low gui$Size = gui$Size(rows.width, rows.height / Float(3));
+	list!widgets$draw(low, clickFrame(gui$Point(140, 18), Bool(true)));
+	list!widgets$draw(low, wheelFrame(gui$Point(20, 18), Float(480)));
+	this!check(list:widgets$held():size() == 1, "a control keeps its drag while its row is out of view");
+	list!widgets$draw(low, clickFrame(gui$Point(140, 18), Bool(false)));
+	this!check(list:widgets$held():size() == 0, "a release ends the drag of a row out of view");
 	return Unit();
 }
 
@@ -300,6 +309,10 @@ Unit bars(this Checks) mut {
 	steps.playing = Int(4);
 	d = put(d, 118, 0, grid, steps!widgets$draw(grid, idle()));
 
+	none widgets$StepSequencer[widgets$AudioStyle] = widgets$StepSequencer(Int(0), Int(0));
+	none!widgets$draw(grid, clickFrame(gui$Point(10, 10), Bool(true)));
+	this!check(none:widgets$at(1, 1) == Float(1), "a grid has at least one step");
+
 	matrix widgets$ModMatrix[widgets$AudioStyle] = widgets$ModMatrix(List([String("LFO"), String("Env")]), List([String("Pitch"), String("Cutoff")]));
 	table gui$Size(210, 72);
 	matrix!widgets$draw(table, clickFrame(gui$Point(180, 36), Bool(true)));
@@ -365,6 +378,15 @@ Unit rolls(this Checks) mut {
 	this!check(roll.notes:size() == 1 and roll.notes[1].key == 62, "Delete removes the chosen notes");
 	roll!widgets$draw(size, wheelFrame(gui$Point(100, 50), Float(48)));
 	this!check(roll.top == 69, "the wheel scrolls the keys");
+	held gui$Modifiers = gui$Modifiers{}
+	held.shift = Bool(true);
+	far List[gui$Event] = List([gui$Event.modifiers(held)]);
+	in(wheelFrame(gui$Point(100, 50), Float(4800)).events) {
+		(e);
+		far!push(e);
+	}
+	roll!widgets$draw(size, gui$Input(gui$Point(100, 50), far, Float(0), Float(0)));
+	this!check(near(roll.from, Float(3)), "the roll stops at the end of the clip, not at " + String(roll.from));
 	return Unit();
 }
 
@@ -421,6 +443,8 @@ Unit pitches(this Checks) mut {
 	this!check(tuner:widgets$key() == 60 and math$abs(tuner:widgets$cents()) < 0.01, "261.6 Hz is the middle C");
 	tuner.frequency = Float(430);
 	this!check(tuner:widgets$key() == 69 and math$abs(tuner:widgets$cents() + 39.8) < 0.1, "430 Hz is a low A");
+	tuner.frequency = Float(20000);
+	this!check(tuner:widgets$key() == ~1 and tuner:widgets$cents() == Float(0), "a frequency beyond the keys has no note");
 	return Unit();
 }
 

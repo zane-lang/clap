@@ -114,7 +114,12 @@ type StepSequencer[S DisplayStyle] = struct {
 	_touched List[Bool];
 }
 
-StepSequencer[S](rows Int, columns Int, style S DisplayStyle) => init{ rows; columns; steps = List(rows * columns, Float(0)); playing = Int(0); beat = Int(4); style; changed = Bool(false); _drag = Draggable(); _paint = Float(0); _tuned = Int(0); _touched = List(rows * columns, Bool(false)); }
+/// The grid has at least one row and one column.
+StepSequencer[S](rows Int, columns Int, style S DisplayStyle) {
+	down Int = math$max(rows, Int(1));
+	across Int = math$max(columns, Int(1));
+	return init{ rows = down; columns = across; steps = List(down * across, Float(0)); playing = Int(0); beat = Int(4); style; changed = Bool(false); _drag = Draggable(); _paint = Float(0); _tuned = Int(0); _touched = List(down * across, Bool(false)); }
+}
 StepSequencer[AudioStyle](rows Int, columns Int) => StepSequencer(rows, columns, AudioStyle());
 
 /// 22 by 22 logical pixels for each step, where the constraints allow it.

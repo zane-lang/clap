@@ -133,8 +133,9 @@ type _Played = struct {
 
 _Played(revision Int, event _Event) => init{ revision; event; }
 
-// The number of note calls that wait for the DSP at most. While the plugin is
-// inactive, no DSP takes them.
+// The number of note calls that wait for the DSP. While the plugin is inactive, no
+// DSP takes them. When more wait, only the last call of each note stays, so that
+// the DSP still learns that a note ended.
 _mostNotes Int(256);
 
 // The report for the host about one parameter: whether the user edited it, its
@@ -239,12 +240,30 @@ Bool _play(this _Request, playing List[clapinfo$Note], revision Int) mut {
 		(call);
 		this.notes!push(_Played(revision, call));
 	}
-	extra Int = this.notes:size() - _mostNotes;
-	if(0 < extra) {
-		this.notes = this.notes:slice(extra + 1, _mostNotes);
+	if(_mostNotes < this.notes:size()) {
+		this.notes = _lastCalls(this.notes);
 	}
 	this.playing = playing;
 	return 0 < calls:size();
+}
+
+// The last call of each key and channel, in the order of the calls.
+List[_Played] _lastCalls(calls List[_Played]) {
+	last List[_Played] = List(_Played);
+	loop(calls:size()) {
+		(i);
+		event _Event = calls[i].event;
+		later Bool = Bool(false);
+		loop(i + 1, calls:size()) {
+			(k);
+			other _Event = calls[k].event;
+			later = later or other.id == event.id and other.channel == event.channel;
+		}
+		if(~later) {
+			last!push(calls[i]);
+		}
+	}
+	return last;
 }
 
 // Whether `notes` holds a note with the key and the channel of `note`.

@@ -94,7 +94,8 @@ String text(this Scale, value Float) {
 }
 
 /// The value of a text that the user typed, or `other` when the text holds no
-/// number. A `k` after the number multiplies it by 1000.
+/// number. A `k` after the number multiplies it by 1000, and `-inf` stands for the
+/// lowest value of a scale of decibels.
 Float parse(this Scale, text String, other Float) {
 	number String("");
 	thousands Bool = Bool(false);
@@ -106,17 +107,19 @@ Float parse(this Scale, text String, other Float) {
 		}
 		thousands = thousands or c == "k";
 	}
-	if(text:toLower():contains("inf")) {
+	if(this._curve == _Curve.decibels and text:trim():toLower():indexOf("-inf") == 1) {
 		return this.low;
 	}
-	value Float = number:parseFloat() ?? other;
 	if(number == "") {
-		value = other;
+		return _between(other, this.low, this.high);
+	}
+	value Float = number:parseFloat() ? failure {
+		return _between(other, this.low, this.high);
 	}
 	if(thousands) {
 		value = value * 1000.0;
 	}
-	return math$min(math$max(value, this.low), this.high);
+	return _between(value, this.low, this.high);
 }
 
 /// Values whose marks divide the scale well.
@@ -137,8 +140,14 @@ List[Float] ticks(this Scale) {
 	return ticks;
 }
 
+// The values at the ends of `parts` equal parts, or the one value of a scale whose
+// ends are equal.
 List[Float] _even(this Scale, parts Int) {
 	out List[Float] = List(Float);
+	if(~(this.low < this.high)) {
+		out!push(this.low);
+		return out;
+	}
 	loop(parts + 1) {
 		(i);
 		out!push(this:value(Float(i - 1) / Float(math$max(parts, Int(1)))));

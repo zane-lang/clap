@@ -6,8 +6,9 @@ import tessera.gui$;
 
 /// A rotary knob for a value from 0 to 1. Dragging up raises the value, and a
 /// drag of 200 logical pixels covers the whole range. A drag with Shift is ten
-/// times finer, the wheel and the arrow keys turn the knob in steps, and a
-/// double-click sets the initial value.
+/// times finer, the wheel turns the knob in steps, and a double-click sets the
+/// initial value. The arrow keys turn it too while `focused` is true. The parent
+/// sets that field, and a press clears it, as for tessera's `Slider`.
 type Knob[S KnobStyle] = struct {
 	value Float;
 	initial Float;
@@ -173,6 +174,7 @@ Drawn draw(this ModRange[S KnobStyle], size Size, input Input) mut {
 	to Float = _clamp(this.base + this.amount);
 	state State{ hovered = own:over(r); held = this._turn.drag.dragging; }
 	d Drawn();
+	d!scrolls(r);
 	if(this.ring) {
 		d!_ring(dial, Float(0), Float(1), Px(Float(3)), this.style:track(state):fade(Float(0.6)));
 		d!_ring(dial, this.base, to, Px(Float(3)), this.style:thumb(state));

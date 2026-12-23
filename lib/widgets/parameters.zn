@@ -235,7 +235,10 @@ Drawn draw(this ParamList[S ParamStyle], size Size, input Input) mut {
 	loop(this.parameters:size()) {
 		(i);
 		r Rect = Rect(Px(Float(0)), height * Float(i - 1) - this._bar.offset, size.width - Px(Float(10)), height);
-		guard(r.y + height < Px(Float(0)) or size.height < r.y);
+		// A row outside the view still takes part in a drag that began in it, and in
+		// each release of the button, so no control stays held.
+		hidden Bool = r.y + height < Px(Float(0)) or size.height < r.y;
+		guard(hidden and ~this:_holds(i) and ~input:released());
 		child Drawn = this!_row(i, r:size(), inside:within(r));
 		wheel = wheel and ~child:scrollsAt(input:pointer() + ~r:origin());
 		d!add(r, child);
