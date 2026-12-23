@@ -2,6 +2,8 @@
 #ifndef ZANE_CLAP_PLUGIN_H
 #define ZANE_CLAP_PLUGIN_H
 
+#include <stdatomic.h>
+
 #include <clap/clap.h>
 
 #include "exports.h"
@@ -25,6 +27,12 @@ const clap_plugin_t *zane_clap_plugin_new(const clap_host_t *host);
 
 enum { ZANE_CLAP_CHANNELS = 16, ZANE_CLAP_KEYS = 128 };
 
+/* The last edit of a parameter whose report the host has not taken. */
+typedef struct {
+  bool waiting;
+  double value;
+} zane_clap_unreported;
+
 /* One plugin instance. */
 typedef struct {
   clap_plugin_t plugin;
@@ -40,6 +48,12 @@ typedef struct {
   float *input; /* max_frames samples for each input channel */
   zane_clap_event *events;
   uint32_t event_capacity;
+  /* One for each parameter, and how many of them wait. The calls that convert
+     events use both. */
+  zane_clap_unreported *unreported;
+  uint32_t unreported_count;
+  /* Whether the host loaded a state since the last report. */
+  atomic_bool loaded;
   /* Whether the host made the GUI, whether its window is open, and its size in
      logical pixels. */
   bool gui, window;
@@ -83,8 +97,11 @@ double zane_clap_accepted(const clap_param_info_t *parameter, double value);
    than each one before it. */
 int64_t zane_clap_convert(zane_clap_plugin *state, const clap_input_events_t *in);
 
-/* Sends the host an event for each zane_clap_report in `reports`. */
-void zane_clap_report_all(zane_clap_list reports, const clap_output_events_t *out);
+/* Sends the host an event for each zane_clap_report in `reports` and for each
+   earlier one still waiting. `count` is the number of the call's
+   events in `state->events`. */
+void zane_clap_report_all(zane_clap_plugin *state, int64_t count, zane_clap_list reports,
+                          const clap_output_events_t *out);
 
 extern const clap_plugin_params_t zane_clap_params;
 extern const clap_plugin_state_t zane_clap_saved_state;

@@ -52,6 +52,8 @@ double host_sample(fake_host *host, int64_t channel, int64_t frame);
    flush, and whether number `index` sets the parameter `id` to `value`. */
 int64_t host_reports(fake_host *host);
 bool host_reported(fake_host *host, int64_t index, int64_t id, double value);
+/* Refuses the plugin's events and timers from now on, or takes them again. */
+void host_refuses(fake_host *host, bool refuses);
 /* Hands the plugin the added events without a block. */
 void host_flush(fake_host *host);
 

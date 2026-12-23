@@ -19,6 +19,7 @@ Unit?@primitives$String main(console @capabilities$Console, host Host) {
 	session!listParameters();
 	session!inactiveValues();
 	session!activeValues();
+	session!refusedReports();
 	session!savedState();
 	session!window();
 	return session:finish() ? message {

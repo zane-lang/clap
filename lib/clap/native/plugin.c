@@ -103,6 +103,7 @@ static void CLAP_ABI plugin_destroy(const clap_plugin_t *plugin) {
   end_audio(state);
   zane_clap_destroy(state->instance);
   free(state->events);
+  free(state->unreported);
   free(state);
 }
 
@@ -182,7 +183,7 @@ static clap_process_status CLAP_ABI plugin_process(const clap_plugin_t *plugin,
       (zane_clap_list){{state->input, samples}},
       (zane_clap_list){{state->events, (size_t)events}});
   scatter(block.samples, process);
-  zane_clap_report_all(block.reports, process->out_events);
+  zane_clap_report_all(state, events, block.reports, process->out_events);
   return CLAP_PROCESS_CONTINUE;
 }
 
@@ -202,6 +203,12 @@ static void CLAP_ABI plugin_main_thread(const clap_plugin_t *plugin) { (void)plu
 const clap_plugin_t *zane_clap_plugin_new(const clap_host_t *host) {
   zane_clap_plugin *state = calloc(1, sizeof *state);
   if (state == NULL) return NULL;
+  /* One more, so that a plugin without parameters still gets memory. */
+  state->unreported = calloc((size_t)zane_clap_plugin_info.parameter_count + 1, sizeof *state->unreported);
+  if (state->unreported == NULL) {
+    free(state);
+    return NULL;
+  }
   state->host = host;
   state->instance = zane_clap_create();
   state->plugin = (clap_plugin_t){

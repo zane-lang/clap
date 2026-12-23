@@ -26,6 +26,7 @@ type Host = #extern{ cType = "fake_host"; global = "fake_host_state"; }
 @primitives$F64 _sample(this Host, channel @primitives$I64, frame @primitives$I64) mut foreign "host_sample";
 @primitives$I64 _reports(this Host) mut foreign "host_reports";
 @primitives$Bool _reported(this Host, index @primitives$I64, id @primitives$I64, value @primitives$F64) mut foreign "host_reported";
+@primitives$Unit _refuses(this Host, refuses @primitives$Bool) mut foreign "host_refuses";
 @primitives$Unit _flush(this Host) mut foreign "host_flush";
 @primitives$I64 _parameterCount(this Host) mut foreign "host_parameter_count";
 @primitives$I64 _parameterId(this Host, index @primitives$I64) mut foreign "host_parameter_id";

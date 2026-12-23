@@ -82,6 +82,9 @@ Unit window(this Session) mut {
 
 	// Hidden and shown.
 	this!check(Bool(this._host!_guiHide()) and ~Bool(this._host!_ticking()) and ~this!_covers(300, 150), "a hidden window runs no frames");
+	this!_refuse(Bool(true));
+	this!check(~Bool(this._host!_guiShow()) and ~this!_covers(300, 150), "a window stays hidden when the host refuses its timer");
+	this!_refuse(Bool(false));
 	this!check(Bool(this._host!_guiShow()) and Bool(this._host!_ticking()) and this!_shows(220, white) and this!_covers(300, 150), "the window shows again");
 
 	// A second instance beside the first.

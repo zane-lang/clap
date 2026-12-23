@@ -27,6 +27,7 @@ struct fake_host {
   /* The events the plugin sent during the last call. */
   clap_event_param_value_t reports[MAX_EVENTS];
   uint32_t report_count;
+  bool refuses; /* the plugin's events and timers */
   int64_t rescans, flush_requests;
   /* The plugin's timer, or CLAP_INVALID_ID, and how often the GUI closed and
      the plugin logged a message. */
@@ -62,7 +63,7 @@ static const clap_host_params_t host_params = {
 /* The host has one timer. */
 static bool CLAP_ABI host_register(const clap_host_t *clap, uint32_t period, clap_id *timer) {
   fake_host *host = clap->host_data;
-  if (host->timer != CLAP_INVALID_ID || period == 0) return false;
+  if (host->refuses || host->timer != CLAP_INVALID_ID || period == 0) return false;
   *timer = host->timer = 7;
   return true;
 }
@@ -257,7 +258,8 @@ static const clap_event_header_t *CLAP_ABI events_get(const clap_input_events_t 
 static bool CLAP_ABI events_push(const clap_output_events_t *list,
                                  const clap_event_header_t *event) {
   fake_host *host = list->ctx;
-  if (event->type != CLAP_EVENT_PARAM_VALUE || host->report_count == MAX_EVENTS) return false;
+  if (host->refuses || event->type != CLAP_EVENT_PARAM_VALUE || host->report_count == MAX_EVENTS)
+    return false;
   host->reports[host->report_count++] = *(const clap_event_param_value_t *)event;
   return true;
 }
@@ -295,6 +297,8 @@ bool host_process(fake_host *host, int64_t frames) {
 double host_sample(fake_host *host, int64_t channel, int64_t frame) {
   return host->output[channel][frame];
 }
+
+void host_refuses(fake_host *host, bool refuses) { host->refuses = refuses; }
 
 int64_t host_reports(fake_host *host) { return host->report_count; }
 

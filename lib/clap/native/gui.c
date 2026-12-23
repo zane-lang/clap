@@ -84,11 +84,14 @@ void zane_clap_plugin_frame(const clap_plugin_t *plugin) {
   zane_clap_plugin *state = zane_clap_state_of(plugin);
   zane_clap_sync(state);
   zane_clap_frame_result result = zane_clap_frame(state->instance, now());
+  /* The next call into Zane may free the text, and the host may flush during
+     `request_flush`. */
+  bool failed = result.failure.bytes.items.count > 0;
+  if (failed) zane_clap_log(state, result.failure);
   /* A host that processes no audio receives the edit through a flush. */
   if (result.edited && state->host_params != NULL)
     state->host_params->request_flush(state->host);
-  if (result.failure.bytes.items.count == 0) return;
-  zane_clap_log(state, result.failure);
+  if (!failed) return;
   stop_timer(state);
   zane_clap_gui_close(state->instance);
   state->window = false;
@@ -205,8 +208,9 @@ static void CLAP_ABI gui_suggest_title(const clap_plugin_t *plugin, const char *
 static bool CLAP_ABI gui_show(const clap_plugin_t *plugin) {
   zane_clap_plugin *state = zane_clap_state_of(plugin);
   if (!state->window) return false;
+  if (!start_timer(state)) return false;
   zane_clap_gui_hide(state->instance, false);
-  return start_timer(state);
+  return true;
 }
 
 /* The app runs no frames while the window is hidden. */

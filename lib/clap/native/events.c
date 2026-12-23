@@ -93,22 +93,52 @@ int64_t zane_clap_convert(zane_clap_plugin *state, const clap_input_events_t *in
   return count;
 }
 
-void zane_clap_report_all(zane_clap_list reports, const clap_output_events_t *out) {
-  const zane_clap_report *report = reports.items.data;
-  if (out == NULL) return;
+static void forget(zane_clap_plugin *state, uint32_t index) {
+  if (state->unreported[index].waiting) state->unreported_count--;
+  state->unreported[index].waiting = false;
+}
+
+static bool report(const clap_output_events_t *out, clap_id id, double value) {
+  clap_event_param_value_t event = {
+      .header = {.size = sizeof event,
+                 .time = 0,
+                 .space_id = CLAP_CORE_EVENT_SPACE_ID,
+                 .type = CLAP_EVENT_PARAM_VALUE},
+      .param_id = id,
+      .note_id = -1,
+      .port_index = -1,
+      .channel = -1,
+      .key = -1,
+      .value = value,
+  };
+  return out->try_push(out, &event.header);
+}
+
+/* The index of the parameter whose ID is `id`, which exists. */
+static uint32_t index_of(int64_t id) {
+  return (uint32_t)(zane_clap_parameter((clap_id)id) - zane_clap_plugin_info.parameters);
+}
+
+void zane_clap_report_all(zane_clap_plugin *state, int64_t count, zane_clap_list reports,
+                          const clap_output_events_t *out) {
+  /* The loaded values replace every edit before them. */
+  bool loaded = atomic_exchange(&state->loaded, false);
+  for (uint32_t i = 0; loaded && i < zane_clap_plugin_info.parameter_count; i++) forget(state, i);
+
+  const zane_clap_report *edits = reports.items.data;
   for (size_t i = 0; i < reports.items.count; i++) {
-    clap_event_param_value_t event = {
-        .header = {.size = sizeof event,
-                   .time = 0,
-                   .space_id = CLAP_CORE_EVENT_SPACE_ID,
-                   .type = CLAP_EVENT_PARAM_VALUE},
-        .param_id = (clap_id)report[i].id,
-        .note_id = -1,
-        .port_index = -1,
-        .channel = -1,
-        .key = -1,
-        .value = report[i].value,
-    };
-    out->try_push(out, &event.header);
+    zane_clap_unreported *edit = &state->unreported[index_of(edits[i].id)];
+    if (!edit->waiting) state->unreported_count++;
+    *edit = (zane_clap_unreported){.waiting = true, .value = edits[i].value};
   }
+  if (state->unreported_count == 0) return;
+
+  for (uint32_t i = 0; out != NULL && i < zane_clap_plugin_info.parameter_count; i++)
+    if (state->unreported[i].waiting &&
+        report(out, zane_clap_plugin_info.parameters[i].id, state->unreported[i].value))
+      forget(state, i);
+
+  /* The host's values of this call are later than the edits still waiting. */
+  for (int64_t i = 0; state->unreported_count > 0 && i < count; i++)
+    if (state->events[i].action == ZANE_CLAP_AUTOMATION) forget(state, index_of(state->events[i].id));
 }

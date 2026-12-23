@@ -344,6 +344,8 @@ A host records automation from the GUI only when the plugin reports each edit as
 
 An edit writes the app's value into the request and gives the parameter a new revision. While the plugin is active, the next block hands the value to the DSP and reports it to the host (§6.2). clap also calls the host's `request_flush`, so a host that is not processing calls `flush` and receives the report.
 
+The host's `try_push` may fail, and the DSP follows the edit nevertheless. clap's C code then keeps the value and reports it again in the next block or flush. For each parameter it keeps the last such edit alone. A value that the host sets afterwards, or a state that it loads, replaces the edit, so clap drops the report.
+
 An app must therefore change a parameter in `frame` only when the user edits it. An app that animates a knob towards its shown value keeps the animated position in a field of its own, which `params` does not return.
 
 The first version reports a value change without gesture events. Gestures, which let a host group one drag into one automation pass, need the app to mark a drag's start and end, and come with a later version of `AppKind`.
