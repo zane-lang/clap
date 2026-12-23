@@ -2,12 +2,12 @@ package gain;
 
 import std.core$;
 import tessera.gui;
-import clapinfo;
-import widgets;
+import clap.clapinfo;
+import clap.widgets;
 
 /// An example plugin: a knob that sets the volume of a stereo signal, and a meter
 /// that shows the level of both channels.
-export clap[Gain];
+export clap.clap[Gain];
 
 /// The app: the knob, which holds the value the user sees, and the meter.
 type Gain = struct {

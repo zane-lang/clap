@@ -41,26 +41,18 @@ Buttons, text fields, menus and layouts come from tessera's `gui`. The [design d
 
 ## Your first plugin
 
-clap needs compiler v0.68 or later. `zane init` creates the project. clap's functions take types from std and tessera, so your project pins the same versions of both as [`zane.coda`](zane.coda) does here. No release of the three publishes prebuilt objects, so `zane` compiles them from source. Pin std and tessera before you add clap, because `zane add` refuses clap without them:
+clap needs compiler v0.68 or later. `zane new` creates a project from the template [`templates/gain`](templates/gain), a plugin with a knob and a meter:
 
 ```sh
-zane init gain --yes
+zane new https://github.com/zane-lang/clap gain
 cd gain
-zane update std v0.22
-zane add https://github.com/zane-lang/tessera v0.3 --from-source
-zane add https://github.com/zane-lang/clap v0.3 --from-source
 ```
 
-Then replace `bin/gain/main.zn` with the three files of this repository's example, [`bin/gain`](bin/gain). The example imports clap's packages from its own repository. Your project reaches them through the key `clap`, so change these lines:
+If `zane` does not know the command `new`, `zane self update` installs a version that has it. If the compiler is not installed, `zane new` prints the command that installs it.
 
-| File | In this repository | In your project |
-| --- | --- | --- |
-| `plugin.zn` | `export clap[Gain];` | `export clap.clap[Gain];` |
-| `plugin.zn` and `params.zn` | `import clapinfo;` | `import clap.clapinfo;` |
-| `dsp.zn` | `import signal;` | `import clap.signal;` |
-| `plugin.zn` | `import widgets;` | `import clap.widgets;` |
+The project pins clap, and the versions of std and tessera that clap works with. No release of the three publishes prebuilt objects, so `zane` compiles them from source. `zane new` names the template's package `gain`, which is in `bin/gain/`, after the new directory, or after `--name`.
 
-Give the plugin its own `Gain.id`, which must differ from the id of every other plugin. On Linux, install the X11 development files, which the plugin links:
+Give the plugin its own `Gain.id` in `plugin.zn`, which must differ from the id of every other plugin. On Linux, install the X11 development files, which the plugin links:
 
 ```sh
 sudo apt-get install libx11-dev libxcursor-dev libxrandr-dev libxext-dev
@@ -99,7 +91,7 @@ The test package `test/clap` declares a fake plugin, checks what `clap` reads fr
 
 The test package `test/signal` checks the measurements of `signal`. The test package `test/widgets` draws each widget with tessera's CPU renderer and compares the image with a PNG file in `test/widgets/golden/`. A check fails when a channel of any pixel differs by more than 2, and then writes the image it drew as `NAME.actual.png` beside the golden image. When the golden image is missing, the check writes it from the run and fails, so a person looks at every new image before it becomes the reference.
 
-[`bin/gain`](bin/gain) is an example plugin with a knob and a meter, and `zane build gain` builds it. CI runs [clap-validator](https://github.com/free-audio/clap-validator) on it.
+[`templates/gain`](templates/gain) is an example plugin with a knob and a meter, and the template that `zane new` copies. It is a project of its own whose manifest names this checkout as `../..`, so `zane build` in that directory builds it with clap's current code. CI runs [clap-validator](https://github.com/free-audio/clap-validator) on it. When a change here moves `std`, `tessera` or the compiler to another version, change the template's `zane.coda` and `zane-lock.coda` too, because clap and the template must use the same versions.
 
 ## License
 

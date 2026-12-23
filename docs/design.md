@@ -475,7 +475,7 @@ The host sets the window's size through `gui.set_size` and its scale through `gu
 
 A meter, a scope or a spectrum shows what the DSP computed. At the end of each block, `process` calls `this._dsp:readings()` and stores the result in the `Audio`. Before each frame, `zane_clap_hear` reads the list as a snapshot, and clap passes it to `this._app!hear(readings)`. The list is empty while the plugin is inactive, so a meter can fall to silence.
 
-The readings are one list of `F32` numbers, and the plugin decides what each place holds. The DSP and the app are the plugin's own types, so both know the order. [`bin/gain`](../bin/gain) returns the level of each channel in decibels:
+The readings are one list of `F32` numbers, and the plugin decides what each place holds. The DSP and the app are the plugin's own types, so both know the order. [`templates/gain`](../templates/gain) returns the level of each channel in decibels:
 
 ```zane
 List[F32] readings(this Dsp) {
@@ -549,7 +549,7 @@ The checks of the parameters run frames without a window. The checks of the wind
 
 The test package `test/widgets` draws the widgets with tessera's CPU renderer, compares the images with golden images, and sends the widgets clicks and drags. The test package `test/signal` measures tones and noise whose results are known. Neither needs a window.
 
-A gain plugin with a meter in the repository's `bin/` serves as an example, and CI runs it through [clap-validator](https://github.com/free-audio/clap-validator).
+A gain plugin with a meter in `templates/gain` serves as an example and as the template of `zane new`, and CI runs it through [clap-validator](https://github.com/free-audio/clap-validator).
 
 ## 11. Implementation order
 
