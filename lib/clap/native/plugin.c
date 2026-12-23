@@ -15,6 +15,12 @@ void zane_clap_sync(zane_clap_plugin *state) {
   if (state->audio != NULL) zane_clap_follow(state->instance, state->audio);
 }
 
+void zane_clap_log(zane_clap_plugin *state, zane_clap_text message) {
+  char text[512];
+  zane_clap_fill(text, sizeof text, message);
+  if (state->host_log != NULL) state->host_log->log(state->host, CLAP_LOG_ERROR, text);
+}
+
 /* The audio ports: at most one in each direction. */
 
 static uint32_t port_channels(bool is_input) {
@@ -76,7 +82,11 @@ static const clap_plugin_note_ports_t note_ports = {
 
 static bool CLAP_ABI plugin_init(const clap_plugin_t *plugin) {
   zane_clap_plugin *state = zane_clap_state_of(plugin);
-  state->host_params = state->host->get_extension(state->host, CLAP_EXT_PARAMS);
+  const clap_host_t *host = state->host;
+  state->host_params = host->get_extension(host, CLAP_EXT_PARAMS);
+  state->host_gui = host->get_extension(host, CLAP_EXT_GUI);
+  state->host_timer = host->get_extension(host, CLAP_EXT_TIMER_SUPPORT);
+  state->host_log = host->get_extension(host, CLAP_EXT_LOG);
   return true;
 }
 
@@ -89,9 +99,11 @@ static void end_audio(zane_clap_plugin *state) {
 
 static void CLAP_ABI plugin_destroy(const clap_plugin_t *plugin) {
   zane_clap_plugin *state = zane_clap_state_of(plugin);
+  zane_clap_gui_end(state);
   end_audio(state);
   zane_clap_destroy(state->instance);
   free(state->events);
+  free(state->unreported);
   free(state);
 }
 
@@ -171,7 +183,7 @@ static clap_process_status CLAP_ABI plugin_process(const clap_plugin_t *plugin,
       (zane_clap_list){{state->input, samples}},
       (zane_clap_list){{state->events, (size_t)events}});
   scatter(block.samples, process);
-  zane_clap_report_all(block.reports, process->out_events);
+  zane_clap_report_all(state, events, block.reports, process->out_events);
   return CLAP_PROCESS_CONTINUE;
 }
 
@@ -181,16 +193,9 @@ static const void *CLAP_ABI plugin_extension(const clap_plugin_t *plugin, const 
   if (strcmp(id, CLAP_EXT_NOTE_PORTS) == 0) return &note_ports;
   if (strcmp(id, CLAP_EXT_PARAMS) == 0) return &zane_clap_params;
   if (strcmp(id, CLAP_EXT_STATE) == 0) return &zane_clap_saved_state;
+  if (strcmp(id, CLAP_EXT_GUI) == 0) return &zane_clap_gui;
+  if (strcmp(id, CLAP_EXT_TIMER_SUPPORT) == 0) return &zane_clap_timer;
   return NULL;
-}
-
-void zane_clap_plugin_frame(const clap_plugin_t *plugin, double width, double height,
-                            int64_t time) {
-  zane_clap_plugin *state = zane_clap_state_of(plugin);
-  zane_clap_sync(state);
-  /* A host that processes no audio learns of the edit through a flush. */
-  if (zane_clap_frame(state->instance, width, height, time) && state->host_params != NULL)
-    state->host_params->request_flush(state->host);
 }
 
 static void CLAP_ABI plugin_main_thread(const clap_plugin_t *plugin) { (void)plugin; }
@@ -198,6 +203,12 @@ static void CLAP_ABI plugin_main_thread(const clap_plugin_t *plugin) { (void)plu
 const clap_plugin_t *zane_clap_plugin_new(const clap_host_t *host) {
   zane_clap_plugin *state = calloc(1, sizeof *state);
   if (state == NULL) return NULL;
+  /* One more, so that a plugin without parameters still gets memory. */
+  state->unreported = calloc((size_t)zane_clap_plugin_info.parameter_count + 1, sizeof *state->unreported);
+  if (state->unreported == NULL) {
+    free(state);
+    return NULL;
+  }
   state->host = host;
   state->instance = zane_clap_create();
   state->plugin = (clap_plugin_t){

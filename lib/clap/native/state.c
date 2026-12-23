@@ -35,6 +35,7 @@ static bool CLAP_ABI state_load(const clap_plugin_t *plugin, const clap_istream_
     if (read == 0) {
       /* An empty state holds nothing that `save` wrote. */
       if (size == 0) break;
+      atomic_store(&state->loaded, true);
       zane_clap_load(state->instance, (zane_clap_list){{bytes, size}});
       free(bytes);
       if (state->host_params != NULL)

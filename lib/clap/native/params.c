@@ -62,11 +62,11 @@ static void CLAP_ABI params_flush(const clap_plugin_t *plugin, const clap_input_
   int64_t count = zane_clap_convert(state, in);
   if (count < 0) return;
   zane_clap_list events = {{state->events, (size_t)count}}, none = {{NULL, 0}};
-  zane_clap_report_all(
+  zane_clap_list reports =
       state->audio != NULL
           ? zane_clap_process(state->audio, state->instance, 0, none, events).reports
-          : zane_clap_flush_inactive(state->instance, events),
-      out);
+          : zane_clap_flush_inactive(state->instance, events);
+  zane_clap_report_all(state, count, reports, out);
 }
 
 const clap_plugin_params_t zane_clap_params = {

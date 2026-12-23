@@ -1,6 +1,6 @@
 # clap design
 
-This document records the design of the `clap` and `clapinfo` packages, the decisions behind it and the order of implementation. The repository implements steps 1 to 4 of §11.
+This document records the design of the `clap` and `clapinfo` packages, the decisions behind it and the order of implementation. The repository implements every step of §11.
 
 ## 1. Goals and scope
 
@@ -24,7 +24,7 @@ The first version supports one main audio input port and one main audio output p
 | How do notes reach the DSP? | As calls at their sample positions; clap splits each block at every note and parameter event (§6.2) |
 | What does a saved project hold? | The `App.Params` value alone, through `params:save()` and `App.Params.load(bytes)` (§9) |
 | How does the GUI draw? | The app's `frame` method returns a `gui$Drawn`, and clap draws it into the host's window with tessera's renderer (§8) |
-| How many frame exports? | One. The host's timer calls it with every event since the last call, and the app caches any state it needs between calls (§8.2) |
+| How many frame exports? | One. The host's timer calls it, and the frame takes every event since the previous frame. The app caches any state it needs between calls (§8.2) |
 | Who reports GUI changes to the host? | clap, by comparing the app's parameters after `show` with its parameters after `frame` (§7.2) |
 
 ## 3. `AppKind`, `DspKind` and `ParamsKind`
@@ -233,7 +233,7 @@ clap keeps a plugin instance in two C-held objects ([`packages.md`](https://gith
 type Instance = #struct {
     _app App;
     _request _Request;
-    ...                    // the open window, its size, its scale and the last frame's time (§8)
+    _window desktop$Embedded;   // the app's window, open or closed (§8.1)
 }
 
 type _Request = struct {   // written by main-thread calls, read by process
@@ -276,7 +276,7 @@ clap's C code implements CLAP's `clap_entry`, plugin factory, plugin functions a
 | `zane_clap_factory_create` | none; returns `^Factory` | main | `clap_entry.init` |
 | `zane_clap_factory_info` | `this Factory mut`; returns the descriptor and the parameters, as C-compatible values whose strings cross as byte lists | main | `clap_entry.init` |
 | `zane_clap_factory_destroy` | `^Factory` | main | `clap_entry.deinit` |
-| `zane_clap_create` | none; returns `^Instance` | main | `create_plugin` |
+| `zane_clap_create` | the capability `desktop$Windows`; returns `^Instance` | main | `create_plugin` |
 | `zane_clap_destroy` | `^Instance` | main | `plugin.destroy` |
 | `zane_clap_activate` | `this Instance`, the sample rate, the largest block size; returns `^Audio` | main | `plugin.activate` |
 | `zane_clap_deactivate` | `^Audio` | main | `plugin.deactivate` |
@@ -287,11 +287,13 @@ clap's C code implements CLAP's `clap_entry`, plugin factory, plugin functions a
 | `zane_clap_value` | `this Instance`, a parameter ID | main | `params.get_value` |
 | `zane_clap_save` | `this Instance mut`; returns the saved bytes | main | `state.save` |
 | `zane_clap_load` | `this Instance mut`, the saved bytes | main | `state.load` |
-| `zane_clap_gui_open` | `this Instance mut`, the parent window | main | `gui.create` and `gui.set_parent` |
-| `zane_clap_gui_close` | `this Instance mut` | main | `gui.destroy` |
-| `zane_clap_gui_resize` | `this Instance mut`, a width and a height | main | `gui.set_size`, `gui.adjust_size` |
-| `zane_clap_gui_scale` | `this Instance mut`, the scale | main | `gui.set_scale` |
-| `zane_clap_frame` | `this Instance mut`, the window's size, the frame's time in nanoseconds; returns whether the user edited a parameter | main | the timer (§8.2) |
+| `zane_clap_gui_open` | `this Instance mut`, the parent window, a width and a height; returns why the window did not open, or an empty text | main | `gui.set_parent` |
+| `zane_clap_gui_close` | `this Instance mut` | main | `gui.destroy`, and `plugin.destroy` while the window is open |
+| `zane_clap_gui_resize` | `this Instance mut`, a width and a height | main | `gui.create`, with the default size, and `gui.set_size` |
+| `zane_clap_gui_hide` | `this Instance mut`, whether to hide the window or to show it | main | `gui.create`, `gui.hide`, `gui.show` |
+| `zane_clap_gui_scale` | `this Instance mut`; returns the scale | main | `gui.get_size`, `gui.set_size` |
+| `zane_clap_gui_set_scale` | `this Instance mut`, the scale | main | `gui.set_scale` |
+| `zane_clap_frame` | `this Instance mut`, the frame's time in nanoseconds; returns whether the user edited a parameter, and why the GPU failed, or an empty text | main | the timer (§8.2) |
 
 A `Factory` is a C-held object that holds the descriptor and the parameter list that `clap` assembles (§4), and their C-compatible copies. An exported lambda returns a value with lists only when its subject is `this T mut` ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §8.2), so the factory is what lets clap hand C the plugin's strings: `zane_clap_factory_info` returns them as byte lists that stay valid while the factory lives, and C copies them into the `clap_plugin_descriptor` and the parameter infos it keeps. A host may call `clap_entry.init` several times, so C counts the calls and destroys the factory when the last `deinit` has matched them.
 
@@ -342,6 +344,8 @@ A host records automation from the GUI only when the plugin reports each edit as
 
 An edit writes the app's value into the request and gives the parameter a new revision. While the plugin is active, the next block hands the value to the DSP and reports it to the host (§6.2). clap also calls the host's `request_flush`, so a host that is not processing calls `flush` and receives the report.
 
+The host's `try_push` may fail, and the DSP follows the edit nevertheless. clap's C code then keeps the value and reports it again in the next block or flush. For each parameter it keeps the last such edit alone. A value that the host sets afterwards, or a state that it loads, replaces the edit, so clap drops the report.
+
 An app must therefore change a parameter in `frame` only when the user edits it. An app that animates a knob towards its shown value keeps the animated position in a field of its own, which `params` does not return.
 
 The first version reports a value change without gesture events. Gestures, which let a host group one drag into one automation pass, need the app to mark a drag's start and end, and come with a later version of `AppKind`.
@@ -354,21 +358,25 @@ A host may read and set parameters while no `Audio` exists. `zane_clap_value` re
 
 clap draws the app the way tessera's desktop runner does: it collects the window's events into a `gui$Input`, calls `app!frame(input, size)`, and draws the returned `gui$Drawn` with tessera's renderer. Only the window differs, because the host owns the parent window and the event loop.
 
-### 8.1 What clap needs from `gui`
+### 8.1 The embedded view
 
-`gui` gives host-format libraries an embedded window: a `gui` handle type that opens a child view inside a native parent window, collects the view's events since the last call into a `gui$Input`, and draws a `gui$Drawn` into the view's WebGPU surface. tessera's design specifies it over pugl, which embeds a child view in a parent window, and tessera has not implemented it yet ([tessera design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §6.2, §8). The window's C code queues pugl's events in C, and the Zane side reads the queue, so the embedded window calls no Zane function from C and needs no callback context.
+tessera gives host-format libraries `desktop$Embedded`, a child view inside a native parent window ([tessera design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §6.2). The view collects the events since the last call into a `gui$Input`, and draws a `gui$Drawn` on the GPU. The view's C code queues the events, and the Zane side reads the queue, so no C code of the view calls a Zane function.
 
-`zane_clap_gui_open` declares the window capability as a foreign variable, which an exported lambda may do ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §8.4), opens the embedded window with it, and stores the window in the `Instance`.
+`zane_clap_create` declares the window capability `desktop$Windows` as a foreign variable, which an exported lambda may do ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §8.4), and stores a closed view in the `Instance`. `zane_clap_gui_open` opens the view in the host's window. The view closes and opens as often as the host destroys and creates the GUI, and the app in the `Instance` keeps its widgets.
+
+The GUI embeds itself through the window API of its platform: `win32`, `cocoa` or `x11`. It has no floating window. A host without CLAP's timer-support extension gets no GUI, because clap has no other way to run frames.
 
 ### 8.2 One frame call
 
-clap registers one timer with the host's timer-support extension when the window opens, at the display's refresh rate or 60 Hz. Each time the timer fires, clap's C code reads the platform's monotonic clock, calls `zane_clap_follow` (while the plugin is active), and then calls `zane_clap_frame` with the reading as an `I64` of nanoseconds. `zane_clap_frame` converts the reading to seconds, the unit of `gui$Input`, and builds the input from that time, the time since the previous frame, whose reading the `Instance` keeps, and every event that arrived since then. It passes the window's current size, and calls `frame` once. A widget reads the frame's time through `input:time()` and `input:delta()`, as under tessera's desktop runner ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §5.4), so the plugin reads no clock in Zane.
+clap registers one timer with the host's timer-support extension when the window opens, at 16 milliseconds, which is about 60 frames a second. Each time the timer fires, clap's C code reads the platform's monotonic clock, calls `zane_clap_follow` (while the plugin is active), and then calls `zane_clap_frame` with the reading as an `I64` of nanoseconds. `zane_clap_frame` converts the reading to seconds, the unit of `gui$Input`, and `view!input(time)` builds the input from that time, the time since the previous frame and every event that arrived since then. clap passes the window's current size, calls `frame` once and draws the result. A widget reads the frame's time through `input:time()` and `input:delta()`, as under tessera's desktop runner ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §5.4), so the plugin reads no clock in Zane.
 
-clap calls `frame` on every tick, with or without events. An app that wants to skip work caches its last `gui$Drawn` in a field and returns it when nothing has changed. The `gui` package stays free of a damage model, and an animated widget, such as a meter, simply draws again on the next tick and advances by `input:delta()`.
+clap calls `frame` on every tick, with or without events. An app that wants to skip work caches its last `gui$Drawn` in a field and returns it when nothing has changed. The `gui` package stays free of a damage model, and an animated widget, such as a meter, simply draws again on the next tick and advances by `input:delta()`. While the host hides the window, clap stops the timer and the app runs no frames.
+
+When the GPU fails, clap writes the reason to the host's log, closes the window, stops the timer and calls the host's `closed`. The host may then destroy the GUI and create it again. The audio goes on without the window.
 
 ### 8.3 Size and scale
 
-The host sets the window's size through `gui.set_size` and its scale through `gui.set_scale`. clap stores both in the `Instance` and passes the size to `frame` in logical pixels. The default size and whether the host may resize the window come from the app type's facts (§4.1).
+The host sets the window's size through `gui.set_size` and its scale through `gui.set_scale`. A host counts a size in physical pixels on Windows and X11, and in logical pixels on macOS, where the host sets no scale. clap's C code keeps the size in logical pixels, divides the host's sizes by the scale, and passes logical pixels to `frame`. A new scale therefore changes the physical size that `gui.get_size` returns, and the app draws the same layout. The default size and whether the host may resize the window come from the app type's facts (§4.1). A resizable window takes every size from 1 to 8192 pixels a side, and another window takes only its own.
 
 ## 9. State
 
@@ -386,7 +394,9 @@ The `clap` repository's test package plays a host. It declares a fake app type w
 - show the fake app a value that it rounds, and hold its knob still while the host automates the parameter, and check that neither counts as an edit (§7.2);
 - save and load state, and check that the values survive the round trip.
 
-The GUI exports are tested headless through tessera's CPU rasterizer, which draws the fake app's `gui$Drawn` into an image that a golden-image test compares. A gain plugin in the repository's `bin/` serves as an example, and the test suite runs it through [clap-validator](https://github.com/free-audio/clap-validator).
+The checks of the parameters run frames without a window. The checks of the window run on Linux: the fake host opens an X11 window, embeds the GUI through CLAP's `gui` extension and fires the timer. It sends the view clicks, reads the pixels that its window shows, resizes, scales, hides, closes and reopens the GUI, and opens the windows of two instances at once. They need an X11 display, which may be Xvfb, and a Vulkan driver, which may be Mesa's software driver.
+
+A gain plugin in the repository's `bin/` serves as an example, and CI runs it through [clap-validator](https://github.com/free-audio/clap-validator).
 
 ## 11. Implementation order
 
@@ -394,7 +404,7 @@ The GUI exports are tested headless through tessera's CPU rasterizer, which draw
 2. The factory and the instance, enough for a host to list the plugin.
 3. Processing: activation, blocks, notes and sample-accurate automation, tested by the test package's fake host.
 4. Parameters and state, with the GUI-change reports.
-5. The embedded window and the frame timer, once tessera's embedded window exists.
+5. The embedded window and the frame timer.
 
 clap relies on these language features:
 

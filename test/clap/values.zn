@@ -20,13 +20,13 @@ Unit _flush(this Session) mut {
 
 /// A frame in which the user does nothing.
 Unit _idle(this Session) mut {
-	this._host!_frame(@primitives$F64(320.0), @primitives$F64(200.0));
+	this._host!_frame(@primitives$I64(320), @primitives$I64(200));
 	return Unit();
 }
 
 /// A frame in which the user turns the gain's knob to `gain`.
 Unit _turn(this Session, gain Float) mut {
-	this._host!_frame(@primitives$F64(gain), @primitives$F64(1.0));
+	this._host!_frame(@primitives$I64(Int.truncate(gain * 100.0)), @primitives$I64(1));
 	return Unit();
 }
 
@@ -100,14 +100,14 @@ Unit activeValues(this Session) mut {
 	this!_idle();
 	this!check(this!_process(4) and this!_reportsNothing() and this!_holds(0, 0.5, 0.0), "the replaced edit does not come back");
 	// The user holds the knob still while the host automates it.
-	this._host!_frame(@primitives$F64(0.0), @primitives$F64(2.0));
+	this._host!_frame(@primitives$I64(1), @primitives$I64(2));
 	this!_automate(0, 7, 0.3);
 	this!check(this!_process(4) and this!_reportsNothing(), "taking hold of a knob edits nothing");
 	this!_idle();
 	this!check(this!_process(4) and this!_reportsNothing() and this!_holds(0, 0.3, 0.0), "the host's value wins over a knob the user holds still");
 	this!_turn(1.0);
 	this!check(this!_process(4) and this!_reports(1.0) and this!_holds(0, 1.0, 0.0), "the user's value wins when the held knob turns");
-	this._host!_frame(@primitives$F64(0.0), @primitives$F64(3.0));
+	this._host!_frame(@primitives$I64(1), @primitives$I64(3));
 	this!_automate(0, 3, 2.0);
 	this!check(this!_process(4), "the host automates the mode");
 	this!_turn(0.25);
@@ -127,6 +127,51 @@ Unit activeValues(this Session) mut {
 	return Unit();
 }
 
+Unit _refuse(this Session, refuses Bool) mut {
+	this._host!_refuses(@primitives$Bool(refuses));
+	return Unit();
+}
+
+/// Edits the gain while `try_push` fails.
+Unit refusedReports(this Session) mut {
+	this!_begin();
+	this!_turn(0.75);
+	this!_refuse(Bool(true));
+	this!_flush();
+	this!_refuse(Bool(false));
+	this!_flush();
+	this!check(this!_reports(0.75), "an inactive plugin reports a refused edit again");
+	this!_turn(0.25);
+	this!_refuse(Bool(true));
+	this!check(Bool(this._host!_activate()) and this!_process(4) and this!_holds(0, 0.25, 0.0) and this!_reportsNothing(), "the DSP follows an edit whose report waits");
+	this!_refuse(Bool(false));
+	this!check(this!_process(4) and this!_reports(0.25), "the next block reports the refused edit");
+	this!check(this!_process(4) and this!_reportsNothing(), "a report that the host took does not come back");
+	this!_turn(0.5);
+	this!_refuse(Bool(true));
+	this!check(this!_process(4), "the first report waits");
+	this!_turn(1.0);
+	this!check(this!_process(4), "a second report of the parameter waits");
+	this!_refuse(Bool(false));
+	this!check(this!_process(4) and this!_reports(1.0), "the plugin reports the last of two refused edits");
+	this!_turn(0.5);
+	this!_refuse(Bool(true));
+	this!_automate(0, 7, 0.3);
+	this!check(this!_process(4), "the host automates a parameter whose report waits");
+	this!_refuse(Bool(false));
+	this!check(this!_process(4) and this!_reportsNothing() and this!_holds(0, 0.3, 0.0), "the host's later value replaces a refused report");
+	this!check(Bool(this._host!_save()), "the plugin saves its values");
+	this!_turn(1.0);
+	this!_refuse(Bool(true));
+	this!check(this!_process(4) and Bool(this._host!_load()), "the host loads a state while a report waits");
+	this!_refuse(Bool(false));
+	this!check(this!_process(4) and this!_reportsNothing() and this!_holds(0, 0.3, 0.0), "a loaded state replaces a refused report");
+	this._host!_deactivate();
+	this._host!_forget();
+	this!_end();
+	return Unit();
+}
+
 /// Saves and loads the plugin's state.
 Unit savedState(this Session) mut {
 	this!_begin();
@@ -138,7 +183,8 @@ Unit savedState(this Session) mut {
 	this!_automate(0, 7, 0.3);
 	this!_automate(0, 3, 1.0);
 	this!check(this!_process(4) and this!_value(7) == 0.3, "the host automates other values");
-	this!check(Bool(this._host!_load()) and Int(this._host!_rescans()) == 1, "the plugin loads the state and has the host read the values");
+	rescans Int = Int(this._host!_rescans());
+	this!check(Bool(this._host!_load()) and Int(this._host!_rescans()) == rescans + 1, "the plugin loads the state and has the host read the values");
 	this!check(this!_value(7) == 0.75 and this!_value(3) == 2.0, "the host reads the loaded values before the next block");
 	this!_idle();
 	this!check(this!_process(4) and this!_reportsNothing() and this!_holds(0, 0.75, 0.0) and this!_value(3) == 2.0, "the next block follows the loaded values and reports none");

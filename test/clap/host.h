@@ -52,6 +52,8 @@ double host_sample(fake_host *host, int64_t channel, int64_t frame);
    flush, and whether number `index` sets the parameter `id` to `value`. */
 int64_t host_reports(fake_host *host);
 bool host_reported(fake_host *host, int64_t index, int64_t id, double value);
+/* Refuses the plugin's events and timers from now on, or takes them again. */
+void host_refuses(fake_host *host, bool refuses);
 /* Hands the plugin the added events without a block. */
 void host_flush(fake_host *host);
 
@@ -77,7 +79,49 @@ void host_forget(fake_host *host);
 int64_t host_rescans(fake_host *host);
 int64_t host_flush_requests(fake_host *host);
 
-/* Runs one frame of the plugin's app in a window of this size. */
-void host_frame(fake_host *host, double width, double height);
+/* Runs one frame of the plugin's app at this size, without a window. */
+void host_frame(fake_host *host, int64_t width, int64_t height);
+
+/* The GUI. Sizes are the host's pixels, which are physical. */
+bool host_gui_supports(fake_host *host, const char *api, bool floating);
+/* Makes the GUI with the API that the plugin prefers. */
+bool host_gui_create(fake_host *host);
+void host_gui_destroy(fake_host *host);
+bool host_gui_set_scale(fake_host *host, double scale);
+/* Whether the plugin's window has this size. */
+bool host_gui_measures(fake_host *host, int64_t width, int64_t height);
+bool host_gui_set_size(fake_host *host, int64_t width, int64_t height);
+/* Whether the host may give the window any size. */
+bool host_gui_resizable(fake_host *host);
+/* Whether the plugin adjusts the first size to the second size. */
+bool host_gui_adjusts(fake_host *host, int64_t width, int64_t height, int64_t to_width,
+                      int64_t to_height);
+bool host_gui_show(fake_host *host);
+bool host_gui_hide(fake_host *host);
+/* Whether the plugin's timer runs. */
+bool host_ticking(fake_host *host);
+/* How often the plugin closed its GUI itself, and logged an error. */
+int64_t host_closed(fake_host *host);
+int64_t host_logged(fake_host *host);
+
+/* Exchanges the host's plugin and window for those of the other of two slots,
+   which starts empty. */
+void host_switch(fake_host *host);
+
+/* Opens the host's own window, which is false without a display. */
+bool host_window_open(fake_host *host, int64_t width, int64_t height);
+void host_window_close(fake_host *host);
+/* Hands the plugin the host's window, or no window. */
+bool host_gui_embed(fake_host *host);
+bool host_gui_embed_nowhere(fake_host *host);
+/* Calls the plugin's timer up to `frames` times, while it runs. */
+void host_tick(fake_host *host, int64_t frames);
+/* Moves the pointer in the plugin's window to (x, y) and presses the left
+   button there, or releases it. */
+void host_pointer(fake_host *host, int64_t x, int64_t y, bool down);
+/* Whether the window system shows the plugin's window at this size. */
+bool host_view_measures(fake_host *host, int64_t width, int64_t height);
+/* The color 0xRRGGBB that the host's window shows at (x, y). */
+int64_t host_pixel(fake_host *host, int64_t x, int64_t y);
 
 #endif

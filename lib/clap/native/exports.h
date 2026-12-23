@@ -26,6 +26,8 @@ typedef struct {
   zane_clap_text id, name, vendor, url, version, description;
   zane_clap_list features; /* of zane_clap_text */
   int64_t inputs, outputs, notes;
+  double width, height;
+  int64_t resizable;
   zane_clap_list parameters; /* of zane_clap_parameter_facts */
 } zane_clap_facts;
 
@@ -75,9 +77,26 @@ zane_clap_list zane_clap_flush_inactive(void *instance, zane_clap_list events);
 /* The saved bytes stay valid until the next call that changes `instance`. */
 zane_clap_list zane_clap_save(void *instance);
 void zane_clap_load(void *instance, zane_clap_list bytes);
-/* Runs one frame of the app in a window of `width` by `height` logical
-   pixels, at `time` nanoseconds. Returns whether the user edited a parameter
-   in it. */
-bool zane_clap_frame(void *instance, double width, double height, int64_t time);
+
+/* The app's window. Sizes are logical pixels. `zane_clap_gui_open` embeds it
+   in the host's native window `parent` and returns an empty text, or why it
+   could not. */
+zane_clap_text zane_clap_gui_open(void *instance, int64_t parent, double width, double height);
+void zane_clap_gui_close(void *instance);
+void zane_clap_gui_resize(void *instance, double width, double height);
+void zane_clap_gui_hide(void *instance, bool hidden);
+/* The physical pixels per logical pixel. */
+double zane_clap_gui_scale(void *instance);
+void zane_clap_gui_set_scale(void *instance, double scale);
+
+/* `_Frame`: whether the user edited a parameter in the frame, and why the
+   GPU could not draw it, or an empty text. */
+typedef struct {
+  int64_t edited;
+  zane_clap_text failure;
+} zane_clap_frame_result;
+
+/* Runs one frame of the app at `time` nanoseconds. */
+zane_clap_frame_result zane_clap_frame(void *instance, int64_t time);
 
 #endif

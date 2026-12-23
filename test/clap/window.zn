@@ -1,0 +1,113 @@
+package test;
+
+import std.core$;
+
+// The checks of the plugin's window. They need an X11 display, which may be
+// Xvfb, and a Vulkan driver, which may be Mesa's software driver.
+
+Bool _supports(this Session, api String, floating Bool) mut => Bool(this._host!_guiSupports(@primitives$String(api), @primitives$Bool(floating)));
+Bool _scales(this Session, scale Float) mut => Bool(this._host!_guiSetScale(@primitives$F64(scale)));
+Bool _measures(this Session, width Int, height Int) mut => Bool(this._host!_guiMeasures(@primitives$I64(width), @primitives$I64(height)));
+Bool _resizes(this Session, width Int, height Int) mut => Bool(this._host!_guiSetSize(@primitives$I64(width), @primitives$I64(height)));
+
+/// Runs up to `frames` frames through the plugin's timer.
+Unit _tick(this Session, frames Int) mut {
+	this._host!_tick(@primitives$I64(frames));
+	return Unit();
+}
+
+/// Moves the pointer to (x, y), and presses or releases the button there.
+Unit _point(this Session, x Int, y Int, down Bool) mut {
+	this._host!_pointer(@primitives$I64(x), @primitives$I64(y), @primitives$Bool(down));
+	return Unit();
+}
+
+/// Whether the window system shows the plugin's window at this size.
+Bool _covers(this Session, width Int, height Int) mut => Bool(this._host!_viewMeasures(@primitives$I64(width), @primitives$I64(height)));
+
+/// Runs frames until the host's window shows `color` at (x, 10).
+Bool _shows(this Session, x Int, color Int) mut {
+	loop(100) {
+		if(Int(this._host!_pixel(@primitives$I64(x), @primitives$I64(10))) == color) {
+			return Bool(true);
+		}
+		this!_tick(1);
+	}
+	return Bool(false);
+}
+
+/// Opens a window of the host with the plugin's GUI in it.
+Bool _embed(this Session) mut =>
+	Bool(this._host!_windowOpen(@primitives$I64(400), @primitives$I64(300))) and Bool(this._host!_guiCreate()) and this!_scales(1.0) and Bool(this._host!_guiEmbed()) and Bool(this._host!_guiShow());
+
+Unit _leave(this Session) mut {
+	this._host!_guiDestroy();
+	this._host!_windowClose();
+	return Unit();
+}
+
+/// Opens the plugin's window, and edits, automates, resizes and hides it.
+Unit window(this Session) mut {
+	white Int(16777215);
+	blue Int(255);
+	magenta Int(16711935);
+	this!_begin();
+	this!check(this!_supports("x11", Bool(false)) and ~this!_supports("x11", Bool(true)) and ~this!_supports("cocoa", Bool(false)), "the plugin embeds its window in one of X11");
+	this!check(~this!_measures(320, 200) and ~Bool(this._host!_guiShow()), "a plugin without a GUI has no window");
+	this!check(Bool(this._host!_windowOpen(@primitives$I64(400), @primitives$I64(300))), "the tests need an X11 display");
+	this!check(Bool(this._host!_guiCreate()) and ~Bool(this._host!_guiCreate()), "the host makes one GUI");
+	this!check(this!_scales(2.0) and this!_measures(640, 400), "the size follows the host's scale");
+	this!check(~this!_scales(0.0) and this!_scales(1.0) and this!_measures(320, 200), "the plugin refuses a scale of 0");
+	this!check(Bool(this._host!_guiResizable()) and Bool(this._host!_guiAdjusts(@primitives$I64(0), @primitives$I64(150), @primitives$I64(1), @primitives$I64(150))), "a resizable window takes each size above 0");
+	this!check(~Bool(this._host!_guiEmbedNowhere()) and Int(this._host!_logged()) == 1 and ~Bool(this._host!_ticking()), "the plugin logs why its window does not open");
+	this!check(Bool(this._host!_guiEmbed()) and ~Bool(this._host!_guiEmbed()) and Bool(this._host!_guiShow()) and Bool(this._host!_ticking()), "the window opens once, and the timer runs");
+	this!check(this!_shows(155, white) and this!_shows(165, blue) and this!_covers(320, 200), "the window shows the default value");
+
+	// The host's values and the user's.
+	this!check(Bool(this._host!_activate()), "the plugin activates");
+	this!_automate(0, 7, 0.25);
+	this!check(this!_process(4) and this!_shows(85, blue) and this!_shows(75, white), "the window follows automation");
+	this!check(this!_process(4) and this!_reportsNothing(), "automation is no edit");
+	requests Int = Int(this._host!_flushRequests());
+	this!_point(240, 50, Bool(true));
+	this!_point(240, 50, Bool(false));
+	this!check(this!_shows(235, white) and this!_shows(245, blue) and Int(this._host!_flushRequests()) == requests + 1, "a click edits the value");
+	this!check(this!_process(4) and this!_reports(0.75) and this!_holds(0, 0.75, 0.0), "the next block reports the click and follows it");
+	this._host!_deactivate();
+
+	// The size.
+	this!check(this!_resizes(200, 100) and this!_measures(200, 100) and ~this!_resizes(0, 100), "the host resizes the window");
+	this!check(this!_shows(145, white) and this!_shows(155, blue) and this!_shows(205, magenta) and this!_covers(200, 100), "the app draws at the new size");
+	this!check(this!_scales(1.5) and this!_measures(300, 150) and this!_shows(220, white) and this!_shows(230, blue) and this!_covers(300, 150), "a scaled window keeps its logical size");
+
+	// Hidden and shown.
+	this!check(Bool(this._host!_guiHide()) and ~Bool(this._host!_ticking()) and ~this!_covers(300, 150), "a hidden window runs no frames");
+	this!_refuse(Bool(true));
+	this!check(~Bool(this._host!_guiShow()) and ~this!_covers(300, 150), "a window stays hidden when the host refuses its timer");
+	this!_refuse(Bool(false));
+	this!check(Bool(this._host!_guiShow()) and Bool(this._host!_ticking()) and this!_shows(220, white) and this!_covers(300, 150), "the window shows again");
+
+	// A second instance beside the first.
+	this._host!_switch();
+	this!check(Bool(this._host!_create(@primitives$String("org.example.fake"))) and this!_embed() and this!_shows(155, white) and this!_shows(165, blue), "a second instance opens its own window");
+	this!_point(80, 50, Bool(true));
+	this!check(this!_shows(75, white) and this!_shows(85, blue) and this!_value(7) == 0.25, "a click changes the instance it goes to");
+	this._host!_switch();
+	this!check(this!_value(7) == 0.75, "the other instance keeps its value");
+	this._host!_switch();
+	this!_leave();
+	this._host!_destroy();
+	this._host!_switch();
+	this!_tick(3);
+	this!check(Bool(this._host!_ticking()), "the first window outlives the second");
+
+	// Closed and opened again.
+	this!_leave();
+	this!check(~Bool(this._host!_ticking()) and ~this!_measures(300, 150), "the GUI ends with its timer");
+	this!check(this!_embed() and this!_measures(320, 200) and this!_shows(235, white) and this!_shows(245, blue), "a new GUI has the default size and shows the instance's value");
+	this._host!_destroy();
+	this!check(~Bool(this._host!_ticking()) and Int(this._host!_closed()) == 0, "destroying the plugin closes its GUI");
+	this._host!_windowClose();
+	this._host!_close();
+	return Unit();
+}

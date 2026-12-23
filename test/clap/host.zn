@@ -26,6 +26,7 @@ type Host = #extern{ cType = "fake_host"; global = "fake_host_state"; }
 @primitives$F64 _sample(this Host, channel @primitives$I64, frame @primitives$I64) mut foreign "host_sample";
 @primitives$I64 _reports(this Host) mut foreign "host_reports";
 @primitives$Bool _reported(this Host, index @primitives$I64, id @primitives$I64, value @primitives$F64) mut foreign "host_reported";
+@primitives$Unit _refuses(this Host, refuses @primitives$Bool) mut foreign "host_refuses";
 @primitives$Unit _flush(this Host) mut foreign "host_flush";
 @primitives$I64 _parameterCount(this Host) mut foreign "host_parameter_count";
 @primitives$I64 _parameterId(this Host, index @primitives$I64) mut foreign "host_parameter_id";
@@ -41,7 +42,29 @@ type Host = #extern{ cType = "fake_host"; global = "fake_host_state"; }
 @primitives$Unit _forget(this Host) mut foreign "host_forget";
 @primitives$I64 _rescans(this Host) mut foreign "host_rescans";
 @primitives$I64 _flushRequests(this Host) mut foreign "host_flush_requests";
-@primitives$Unit _frame(this Host, width @primitives$F64, height @primitives$F64) mut foreign "host_frame";
+@primitives$Unit _frame(this Host, width @primitives$I64, height @primitives$I64) mut foreign "host_frame";
+@primitives$Unit _switch(this Host) mut foreign "host_switch";
+@primitives$Bool _guiSupports(this Host, api @primitives$String, floating @primitives$Bool) mut foreign "host_gui_supports";
+@primitives$Bool _guiCreate(this Host) mut foreign "host_gui_create";
+@primitives$Unit _guiDestroy(this Host) mut foreign "host_gui_destroy";
+@primitives$Bool _guiSetScale(this Host, scale @primitives$F64) mut foreign "host_gui_set_scale";
+@primitives$Bool _guiMeasures(this Host, width @primitives$I64, height @primitives$I64) mut foreign "host_gui_measures";
+@primitives$Bool _guiSetSize(this Host, width @primitives$I64, height @primitives$I64) mut foreign "host_gui_set_size";
+@primitives$Bool _guiResizable(this Host) mut foreign "host_gui_resizable";
+@primitives$Bool _guiAdjusts(this Host, width @primitives$I64, height @primitives$I64, toWidth @primitives$I64, toHeight @primitives$I64) mut foreign "host_gui_adjusts";
+@primitives$Bool _guiShow(this Host) mut foreign "host_gui_show";
+@primitives$Bool _guiHide(this Host) mut foreign "host_gui_hide";
+@primitives$Bool _ticking(this Host) mut foreign "host_ticking";
+@primitives$I64 _closed(this Host) mut foreign "host_closed";
+@primitives$I64 _logged(this Host) mut foreign "host_logged";
+@primitives$Bool _windowOpen(this Host, width @primitives$I64, height @primitives$I64) mut foreign "host_window_open";
+@primitives$Unit _windowClose(this Host) mut foreign "host_window_close";
+@primitives$Bool _guiEmbed(this Host) mut foreign "host_gui_embed";
+@primitives$Bool _guiEmbedNowhere(this Host) mut foreign "host_gui_embed_nowhere";
+@primitives$Unit _tick(this Host, frames @primitives$I64) mut foreign "host_tick";
+@primitives$Unit _pointer(this Host, x @primitives$I64, y @primitives$I64, down @primitives$Bool) mut foreign "host_pointer";
+@primitives$Bool _viewMeasures(this Host, width @primitives$I64, height @primitives$I64) mut foreign "host_view_measures";
+@primitives$I64 _pixel(this Host, x @primitives$I64, y @primitives$I64) mut foreign "host_pixel";
 
 /// The checks that play the host: the calls to the host and the checks' tally
 /// change together.

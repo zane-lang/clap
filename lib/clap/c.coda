@@ -5,5 +5,6 @@ c [
     source   native/events.c      *
     source   native/params.c      *
     source   native/state.c       *
+    source   native/gui.c         *
     include  vendor/clap/include  *
 ]
