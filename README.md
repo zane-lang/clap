@@ -37,7 +37,7 @@ The app is the same type that [tessera](https://github.com/zane-lang/tessera)'s 
 | Levels | `Meter`, `ReductionMeter`, `LoudnessMeter`, `Led`, `Marks` |
 | Signals | `Waveform`, `Scope`, `Spectrum`, `Spectrogram`, `Goniometer`, `Tuner` |
 
-Buttons, text fields, menus and layouts come from tessera's `gui`. The [design document](docs/design.md) describes how the widgets take a style (§3.6), and how a display receives numbers from the audio thread (§8.4), and how a project saves settings that are no parameters, such as the points of a `Curve`, and the DSP receives them (§9.2).
+Buttons, text fields, menus and layouts come from tessera's `gui`. The [design document](docs/design.md) describes how the widgets take a style (§3.6), how a display receives numbers from the audio thread (§8.4), and how a project saves settings that are no parameters, such as the points of a `Curve`, and the DSP receives them (§9.2).
 
 ## Your first plugin
 
@@ -47,8 +47,8 @@ clap needs compiler v0.68 or later. `zane init` creates the project. clap's func
 zane init gain --yes
 cd gain
 zane update std v0.22
-zane add https://github.com/zane-lang/tessera v0.2 --from-source
-zane add https://github.com/zane-lang/clap v0.2 --from-source
+zane add https://github.com/zane-lang/tessera v0.3 --from-source
+zane add https://github.com/zane-lang/clap v0.3 --from-source
 ```
 
 Then replace `bin/gain/main.zn` with the three files of this repository's example, [`bin/gain`](bin/gain). The example imports clap's packages from its own repository. Your project reaches them through the key `clap`, so change these lines:
