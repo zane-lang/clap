@@ -197,7 +197,7 @@ Input _onRing(input Input, dial _Dial) {
 		keeps Bool = match (e) {
 			c press => least < _apart(c.at, dial.center);
 			w wheel => outside;
-			[motion, release, key, text, paste, modifiers, drop] => Bool(true);
+			[motion, release, key, text, paste, modifiers, drop, picked] => Bool(true);
 		}
 		if(keeps) {
 			kept.events!push(e);

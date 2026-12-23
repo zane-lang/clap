@@ -96,7 +96,7 @@ List[Event] _withoutWheel(events List[Event]) {
 		(e);
 		keeps Bool = match (e) {
 			wheel => Bool(false);
-			[motion, press, release, key, text, paste, modifiers, drop] => Bool(true);
+			[motion, press, release, key, text, paste, modifiers, drop, picked] => Bool(true);
 		}
 		if(keeps) {
 			kept!push(e);

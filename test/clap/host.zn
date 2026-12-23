@@ -41,6 +41,8 @@ type Host = #extern{ cType = "fake_host"; global = "fake_host_state"; }
 @primitives$Bool _save(this Host) mut foreign "host_save";
 @primitives$Bool _load(this Host) mut foreign "host_load";
 @primitives$Unit _forget(this Host) mut foreign "host_forget";
+@primitives$Unit _cut(this Host, bytes @primitives$I64) mut foreign "host_cut";
+@primitives$I64 _changes(this Host) mut foreign "host_changes";
 @primitives$I64 _rescans(this Host) mut foreign "host_rescans";
 @primitives$I64 _flushRequests(this Host) mut foreign "host_flush_requests";
 @primitives$Unit _frame(this Host, width @primitives$I64, height @primitives$I64) mut foreign "host_frame";

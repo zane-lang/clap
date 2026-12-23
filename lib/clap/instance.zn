@@ -10,14 +10,85 @@ import clapinfo;
 type Instance = #struct {
 	_app App;
 	_request _Request;
+	_data _Data;
 	_window desktop$Embedded;
 	// The DSP's readings for the next frame.
 	_readings List[F32];
 	// The time of the last frame, in seconds.
 	_time Float;
+	// Whether the user holds a mouse button, and whether the app's data changed
+	// since the last call of the host's `mark_dirty`.
+	_pressed Bool;
+	_unsaved Bool;
 }
 
-Instance(window ^desktop$Embedded) => init{ _app = App(); _request = _Request(App.Params()); _window = window; _readings = List(F32); _time = Float(0); }
+Instance(window ^desktop$Embedded) {
+	app App = App();
+	return init{ _app = app; _data = _Data(app:data(), Int(0)); _request = _Request(App.Params()); _window = window; _readings = List(F32); _time = Float(0); _pressed = Bool(false); _unsaved = Bool(false); }
+}
+
+// The app's data, which `process` reads, and the number of times it changed.
+type _Data = struct {
+	bytes List[U8];
+	revision Int;
+}
+
+_Data(bytes List[U8], revision Int) => init{ bytes; revision; }
+
+// Takes over the data that the app holds now. Returns whether it changed.
+Bool _keep(this Instance) mut {
+	bytes List[U8] = this._app:data();
+	if(_isSame(bytes, this._data.bytes)) {
+		return Bool(false);
+	}
+	this._data = _Data(bytes, this._data.revision + 1);
+	return Bool(true);
+}
+
+Bool _isSame(left List[U8], right List[U8]) {
+	if(~(left:size() == right:size())) {
+		return Bool(false);
+	}
+	loop(left:size()) {
+		(i);
+		if(~(left[i] == right[i])) {
+			return Bool(false);
+		}
+	}
+	return Bool(true);
+}
+
+// Follows the mouse button in one event.
+Unit _hold(this Instance, event gui$Event) mut => match (event) {
+	press {
+		this._pressed = Bool(true);
+		return Unit();
+	}
+	release {
+		this._pressed = Bool(false);
+		return Unit();
+	}
+	[motion, wheel, key, text, paste, modifiers, drop, picked] => Unit();
+}
+
+// Takes over the app's data after a frame with `events`. Returns whether the host
+// has a change to learn of. A host may add a step to its undo history for each
+// call, so a drag counts once, at its end.
+Bool _changes(this Instance, events List[gui$Event]) mut {
+	in(events) {
+		(event);
+		this!_hold(event);
+	}
+	if(this!_keep()) {
+		this._unsaved = Bool(true);
+	}
+	if(this._pressed) {
+		return Bool(false);
+	}
+	unsaved Bool = this._unsaved;
+	this._unsaved = Bool(false);
+	return unsaved;
+}
 
 // The parameter values of the main thread, which `process` reads. Each edit
 // by the user and each state load has the next number as its revision.
@@ -186,15 +257,25 @@ Bool _holdsKey(notes List[clapinfo$Note], note clapinfo$Note) {
 	return found;
 }
 
+// Whether a frame edited a parameter, took hold of a widget or played a note, and
+// whether it changed the app's data. The C `struct` in `native/exports.h` has the
+// same fields.
+type _Change = struct {
+	edited Int;
+	unsaved Int;
+}
+
+_Change(edited Bool, unsaved Bool) => init{ edited = _flag(edited); unsaved = _flag(unsaved); }
+
 // The result of a frame. The C `struct` in `native/exports.h` has the same
 // fields.
 type _Frame = struct {
-	edited Int;
+	change _Change;
 	open Int;
 	failure _Text;
 }
 
-_Frame(edited Bool, open Bool, failure String) => init{ edited = _flag(edited); open = _flag(open); failure = _Text(failure); }
+_Frame(change _Change, open Bool, failure String) => init{ change; open = _flag(open); failure = _Text(failure); }
 
 // Runs one frame of the app and draws it into the window. The app shows the
 // current values first, and the frame's edits are measured against the values
@@ -210,23 +291,25 @@ _Frame _frame(this Instance, time Int) mut {
 	drawn gui$Drawn = this._app!frame(input, this._window:desktop$size());
 	app App = this._app;
 	edited Bool = this._request!_record(before, app);
+	change _Change(edited, this!_changes(input.events));
 	open Bool = this._window!desktop$isOpen();
 	this._window!desktop$draw(drawn) ? failure {
-		return _Frame(edited, open, failure);
+		return _Frame(change, open, failure);
 	}
-	return _Frame(edited, open, String(""));
+	return _Frame(change, open, String(""));
 }
 
 // Runs a frame in which the user releases the mouse button outside every widget.
 // A window that closes or hides sends no release, and a drag would go on.
-Bool _letGo(this Instance) mut {
+_Change _letGo(this Instance) mut {
 	this._app!show(this._request.values);
 	before App.Params = this._app:params();
 	away gui$Px = gui$Px(~Float(1000000));
 	release gui$Event = gui$Event.release(gui$Click(gui$Point(away, away), gui$MouseButton.left));
 	this._app!frame(gui$Input(gui$Point(away, away), List([release]), this._time, Float(0)), this._window:desktop$size());
 	app App = this._app;
-	return this._request!_record(before, app);
+	edited Bool = this._request!_record(before, app);
+	return _Change(edited, this!_changes(List([release])));
 }
 
 createInstance ^Instance(windows desktop$Windows) {
@@ -263,12 +346,26 @@ flushInactive List[_Report](this Instance, events List[_Event]) mut {
 	return reports;
 } export "zane_clap_flush_inactive";
 
-save List[U8](this Instance) mut {
-	return this._request.values:save();
+// The two parts of a saved state. The C `struct` in `native/exports.h` has the
+// same fields.
+type _Saved = struct {
+	params List[U8];
+	data List[U8];
+}
+
+_Saved(params List[U8], data List[U8]) => init{ params; data; }
+
+save _Saved(this Instance) mut {
+	return _Saved(this._request.values:save(), this._data.bytes);
 } export "zane_clap_save";
 
-load @primitives$Unit(this Instance, bytes List[U8]) mut {
-	this._request.values = App.Params.load(bytes);
+load @primitives$Unit(this Instance, params List[U8], data List[U8]) mut {
+	this._app!restore(data);
+	// The app may read data in an older format, and `data` then returns the
+	// current format.
+	this!_keep();
+	this._unsaved = Bool(false);
+	this._request.values = App.Params.load(params);
 	this._request.revision = this._request.revision + 1;
 	this._request.loaded = this._request.revision;
 	return @primitives$Unit();
@@ -281,8 +378,8 @@ openWindow _Text(this Instance, parent @primitives$I64, width @primitives$F64, h
 	return _Text(String(""));
 } export "zane_clap_gui_open";
 
-letGo @primitives$Bool(this Instance) mut {
-	return @primitives$Bool(this!_letGo());
+letGo _Change(this Instance) mut {
+	return this!_letGo();
 } export "zane_clap_let_go";
 
 closeWindow @primitives$Unit(this Instance) mut {

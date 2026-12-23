@@ -17,7 +17,7 @@ The repository holds four library packages:
 | Package | Contents |
 | --- | --- |
 | `clap` | The parameterized package `clap[App AppKind]`: `AppKind`, `DspKind` and `ParamsKind`, which the plugin's types satisfy, `Descriptor`, which reads the facts that the app type declares, and the C code that implements CLAP |
-| `clapinfo` | `clapinfo$Parameter`, the facts of one parameter, which the plugin's package lists and `clap` reads, and `clapinfo$Note`, a note that the user plays in the plugin's window |
+| `clapinfo` | `clapinfo$Parameter`, the facts of one parameter, which the plugin's package lists and `clap` reads, `clapinfo$Note`, a note that the user plays in the plugin's window, and `bytesOf` and `numbersOf`, which write and read the numbers that a plugin saves besides its parameters |
 | `widgets` | GUI controls for audio plugins, such as knobs, faders, meters and a piano roll; it does not import `clap`, so a desktop program can use them too |
 | `signal` | Levels, loudness, spectra, pitch and filters, which a DSP computes for the displays in `widgets` |
 
@@ -37,7 +37,7 @@ The app is the same type that [tessera](https://github.com/zane-lang/tessera)'s 
 | Levels | `Meter`, `ReductionMeter`, `LoudnessMeter`, `Led`, `Marks` |
 | Signals | `Waveform`, `Scope`, `Spectrum`, `Spectrogram`, `Goniometer`, `Tuner` |
 
-Buttons, text fields, menus and layouts come from tessera's `gui`. The [design document](docs/design.md) describes how the widgets take a style (§3.6), and how a display receives numbers from the audio thread (§8.4).
+Buttons, text fields, menus and layouts come from tessera's `gui`. The [design document](docs/design.md) describes how the widgets take a style (§3.6), and how a display receives numbers from the audio thread (§8.4), and how a project saves settings that are no parameters, such as the points of a `Curve`, and the DSP receives them (§9.2).
 
 ## Your first plugin
 

@@ -8,7 +8,9 @@ import clapinfo;
 /// The tests act as the user through the window's size: at a height of 1 the
 /// user turns the gain's knob to a hundredth of the width, at 2 the user takes
 /// hold of the knob, and at 3 the user lets go. At 4 the user plays a note, and
-/// at 5 the app sets the gain to the DSP's reading. A press sets the gain to its
+/// at 5 the app sets the gain to the DSP's reading. At 6 the user sets the shape, a
+/// number that is no parameter, to the width. A press below 150 sets the shape to
+/// its place, and any other press sets the gain to its
 /// place across the window, which the app paints white up to the gain and blue
 /// beyond it.
 type Fake = struct {
@@ -16,9 +18,10 @@ type Fake = struct {
 	_held Bool;
 	_playing List[clapinfo$Note];
 	_reading Float;
+	_shape Float;
 }
 
-Fake() => init{ _values = Values(); _held = Bool(false); _playing = List(clapinfo$Note); _reading = Float(~1); }
+Fake() => init{ _values = Values(); _held = Bool(false); _playing = List(clapinfo$Note); _reading = Float(~1); _shape = Float(0); }
 
 alias Fake.Dsp = Gain;
 alias Fake.Params = Values;
@@ -54,6 +57,9 @@ gui$Drawn frame(this Fake, input gui$Input, size gui$Size) mut {
 	if(size.height.value == Float(5)) {
 		this._values.gain = this._reading;
 	}
+	if(size.height.value == Float(6)) {
+		this._shape = size.width.value;
+	}
 	in(input.events) {
 		(event);
 		this!_follow(event, size);
@@ -66,6 +72,10 @@ gui$Drawn frame(this Fake, input gui$Input, size gui$Size) mut {
 
 Unit _follow(this Fake, event gui$Event, size gui$Size) mut => match (event) {
 	click press {
+		if(Float(150) < click.at.y.value) {
+			this._shape = click.at.x.value;
+			return Unit();
+		}
 		this._values.gain = click.at.x.value / size.width.value;
 		this._held = Bool(true);
 		return Unit();
@@ -74,7 +84,7 @@ Unit _follow(this Fake, event gui$Event, size gui$Size) mut => match (event) {
 		this._held = Bool(false);
 		return Unit();
 	}
-	[motion, wheel, key, text, paste, modifiers, drop] => Unit();
+	[motion, wheel, key, text, paste, modifiers, drop, picked] => Unit();
 }
 
 Values params(this Fake) => this._values;
@@ -84,6 +94,18 @@ List[Int] held(this Fake) {
 		return List([Int(7)]);
 	}
 	return List(Int);
+}
+
+List[U8] data(this Fake) => clapinfo$bytesOf(List([this._shape]));
+
+/// Reads the shape that `data` wrote, or takes 0.
+Unit restore(this Fake, data List[U8]) mut {
+	numbers List[Float] = clapinfo$numbersOf(data);
+	this._shape = Float(0);
+	if(numbers:size() == 1) {
+		this._shape = numbers[1];
+	}
+	return Unit();
 }
 
 List[clapinfo$Note] playing(this Fake) => this._playing;
@@ -154,16 +176,22 @@ Unit set(this Values, id Int, value Float) mut {
 List[U8] save(this Values) => (String(this.gain) + " " + String(this.mode)):bytes();
 
 /// Multiplies the input by the gain, and adds a number that each note call
-/// sets, so the samples show which calls came before them.
+/// sets and the app's shape, so the samples show which calls came before them.
 type Gain = #struct {
 	_values Values;
 	_note Float;
+	_shape Float;
 }
 
-Gain(rate Float, maxFrames Int) => init{ _values = Values(); _note = Float(0); }
+Gain(rate Float, maxFrames Int) => init{ _values = Values(); _note = Float(0); _shape = Float(0); }
 
 Unit automate(this Gain, id Int, value Float) mut {
 	this._values!set(id, value);
+	return Unit();
+}
+
+Unit receive(this Gain, data List[U8]) mut {
+	this._shape = clapinfo$numbersOf(data)[1];
 	return Unit();
 }
 
@@ -186,7 +214,7 @@ List[F32] render(this Gain, frames Int, input List[F32]) mut {
 	out List[F32] = List(F32);
 	in(input) {
 		(sample);
-		out!push(F32.round(Float(sample) * this._values.gain + this._note));
+		out!push(F32.round(Float(sample) * this._values.gain + this._note + this._shape));
 	}
 	// In mode 4 the DSP returns one sample, too few for any longer part.
 	if(this._values.mode == Float(4)) {

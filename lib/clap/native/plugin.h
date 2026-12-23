@@ -46,6 +46,7 @@ typedef struct {
   const clap_host_gui_t *host_gui;
   const clap_host_timer_support_t *host_timer;
   const clap_host_log_t *host_log;
+  const clap_host_state_t *host_state;
   void *instance;                        /* the `Instance` of design §5 */
   void *audio; /* the `Audio`, or null while the plugin is inactive */
   uint32_t max_frames;

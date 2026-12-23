@@ -262,6 +262,30 @@ Float curveAt(points List[CurvePoint], x Float) {
 	return points[points:size()].y;
 }
 
+/// The numbers of a curve's points, which a plugin saves and hands to its DSP.
+/// `curvePoints` reads them.
+List[Float] curveNumbers(points List[CurvePoint]) {
+	numbers List[Float] = List(Float);
+	in(points) {
+		(p);
+		numbers!push(p.x);
+		numbers!push(p.y);
+		numbers!push(p.bend);
+	}
+	return numbers;
+}
+
+/// The points whose numbers `curveNumbers` returned. Numbers after the last whole
+/// point are left out.
+List[CurvePoint] curvePoints(numbers List[Float]) {
+	points List[CurvePoint] = List(CurvePoint);
+	loop(numbers:size() / 3) {
+		(i);
+		points!push(CurvePoint(numbers[3 * i - 2], numbers[3 * i - 1], numbers[3 * i]));
+	}
+	return points;
+}
+
 Point _placed(field Rect, p CurvePoint) => Point(field.x + field.width * p.x, field.y + field.height * (Float(1) - p.y));
 
 Drawn draw(this Curve[S DisplayStyle], size Size, input Input) mut {

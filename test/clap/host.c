@@ -40,6 +40,8 @@ struct fake_host {
      the plugin logged a message. */
   clap_id timer;
   int64_t closed, logged;
+  /* How often the plugin marked its state as changed. */
+  int64_t changes;
   /* The window, an X11 window's number or an `HWND`, and its connection to
      X11. */
   void *display;
@@ -119,6 +121,12 @@ static void CLAP_ABI host_write_log(const clap_host_t *clap, clap_log_severity s
   if (severity == CLAP_LOG_ERROR && message[0] != '\0') host->logged++;
 }
 
+static void CLAP_ABI host_mark_dirty(const clap_host_t *clap) {
+  ((fake_host *)clap->host_data)->changes++;
+}
+
+static const clap_host_state_t host_state = {.mark_dirty = host_mark_dirty};
+
 static const clap_host_log_t host_log = {.log = host_write_log};
 
 static const void *CLAP_ABI host_extension(const clap_host_t *host, const char *id) {
@@ -127,6 +135,7 @@ static const void *CLAP_ABI host_extension(const clap_host_t *host, const char *
   if (strcmp(id, CLAP_EXT_TIMER_SUPPORT) == 0) return &host_timer;
   if (strcmp(id, CLAP_EXT_GUI) == 0) return &host_gui;
   if (strcmp(id, CLAP_EXT_LOG) == 0) return &host_log;
+  if (strcmp(id, CLAP_EXT_STATE) == 0) return &host_state;
   return NULL;
 }
 
@@ -424,6 +433,10 @@ bool host_load(fake_host *host) {
 }
 
 void host_forget(fake_host *host) { host->state_size = 0; }
+
+void host_cut(fake_host *host, int64_t bytes) { host->state_size -= (size_t)bytes; }
+
+int64_t host_changes(fake_host *host) { return host->changes; }
 
 int64_t host_rescans(fake_host *host) { return host->rescans; }
 

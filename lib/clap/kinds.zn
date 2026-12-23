@@ -25,6 +25,12 @@ Unit show(this AppKind, shown AppKind.Params) mut;
 /// The IDs of the parameters whose widgets the user holds, as during a drag. The
 /// host then treats all edits from the start of the drag to its end as one.
 List[Int] held(this AppKind);
+/// The bytes of everything that a project saves besides the parameters, such as
+/// the points of a curve. clap hands them to the DSP's `receive` whenever a frame
+/// changes them.
+List[U8] data(this AppKind);
+/// Takes over the bytes that `data` returned when the host saved the project.
+Unit restore(this AppKind, data List[U8]) mut;
 /// The notes that the user holds on the app's own keyboard, which clap hands to
 /// the DSP.
 List[clapinfo$Note] playing(this AppKind);

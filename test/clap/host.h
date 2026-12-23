@@ -77,6 +77,10 @@ double host_from_text(fake_host *host, int64_t id, const char *text);
 bool host_save(fake_host *host);
 bool host_load(fake_host *host);
 void host_forget(fake_host *host);
+/* Takes the last `bytes` bytes from the saved state. */
+void host_cut(fake_host *host, int64_t bytes);
+/* How often the plugin told the host that its state changed. */
+int64_t host_changes(fake_host *host);
 /* How often the plugin asked the host to read the values again, and to
    flush. */
 int64_t host_rescans(fake_host *host);

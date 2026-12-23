@@ -36,6 +36,28 @@ Bool _shows(this Session, x Int, color Int) mut {
 	return Bool(false);
 }
 
+/// Runs frames until the DSP has the shape `shape`.
+Bool _receives(this Session, shape Float) mut {
+	loop(100) {
+		if(this!_process(4) and this!_holds(0, 0.75, shape)) {
+			return Bool(true);
+		}
+		this!_tick(1);
+	}
+	return Bool(false);
+}
+
+/// Runs frames until the plugin has marked its state as changed `count` times.
+Bool _marks(this Session, count Int) mut {
+	loop(100) {
+		if(Int(this._host!_changes()) == count) {
+			return Bool(true);
+		}
+		this!_tick(1);
+	}
+	return Bool(false);
+}
+
 /// Opens a window of the host with the plugin's GUI in it.
 Bool _embed(this Session) mut =>
 	Bool(this._host!_windowOpen(@primitives$I64(400), @primitives$I64(300))) and Bool(this._host!_guiCreate()) and this!_scales(1.0) and Bool(this._host!_guiEmbed()) and Bool(this._host!_guiShow());
@@ -81,6 +103,14 @@ Unit window(this Session) mut {
 	this!_point(240, 50, Bool(true));
 	this!_point(240, 50, Bool(false));
 	this!check(this!_shows(235, white) and this!_shows(245, blue) and this!_process(4) and this!_tells("bve"), "the next click is a gesture of its own");
+	changes Int = Int(this._host!_changes());
+	this!_point(40, 180, Bool(true));
+	this!check(this!_receives(40.0) and Int(this._host!_changes()) == changes, "the DSP follows the data during a drag");
+	this!_point(40, 180, Bool(false));
+	this!check(this!_marks(changes + 1), "the end of the drag marks the project as changed");
+	this!_point(0, 180, Bool(true));
+	this!check(this!_receives(0.0) and Bool(this._host!_guiHide()) and Int(this._host!_changes()) == changes + 2 and Bool(this._host!_guiShow()), "a window that hides ends the drag of the data");
+	this!_point(0, 180, Bool(false));
 	this._host!_deactivate();
 
 	// The size.

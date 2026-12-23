@@ -16,6 +16,9 @@ Unit automate(this Dsp, id Int, value Float) mut {
 	return Unit();
 }
 
+/// The app has no data besides its parameter.
+Unit receive(this Dsp, data List[U8]) mut => Unit();
+
 Unit noteOn(this Dsp, key Int, channel Int, velocity Float) mut => Unit();
 Unit noteOff(this Dsp, key Int, channel Int, velocity Float) mut => Unit();
 Unit choke(this Dsp, key Int, channel Int) mut => Unit();

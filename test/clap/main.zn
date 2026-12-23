@@ -24,6 +24,7 @@ Unit?@primitives$String main(console @capabilities$Console, host Host) {
 	session!playedNotes();
 	session!readings();
 	session!savedState();
+	session!appData();
 	session!window();
 	return session:finish() ? message {
 		abort message;

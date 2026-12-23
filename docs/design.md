@@ -22,7 +22,8 @@ The first version supports one main audio input port and one main audio output p
 | How does the host get the plugin's facts? | From associated constants: `App.id`, `App.name` and the other descriptor facts, and the parameter list `App.Params.list` of `clapinfo$Parameter` values (§4) |
 | How does the DSP learn parameter values? | One value at a time, by parameter ID, through `automate`, for the host's automation and the user's edits alike (§6.2, §7.2) |
 | How do notes reach the DSP? | As calls at their sample positions; clap splits each block at every note and parameter event (§6.2) |
-| What does a saved project hold? | The `App.Params` value alone, through `params:save()` and `App.Params.load(bytes)` (§9) |
+| What does a saved project hold? | The `App.Params` value, through `params:save()` and `App.Params.load(bytes)`, and the app's data, through `data` and `restore` (§9) |
+| How do settings that are no parameters, such as the points of a curve, reach the DSP? | As bytes that the app returns from `data` and clap hands to the DSP's `receive` whenever they change (§9.2) |
 | How does the GUI draw? | The app's `frame` method returns a `gui$Drawn`, and clap draws it into the host's window with tessera's renderer (§8) |
 | How many frame exports? | One. The host's timer calls it, and the frame takes every event since the previous frame. The app caches any state it needs between calls (§8.2) |
 | How does clap report the start and the end of a drag? | The app lists the parameters whose widgets the user holds, through `held`, and clap turns each change of that list into a gesture event (§7.2) |
@@ -54,6 +55,8 @@ gui$Drawn frame(this AppKind, input gui$Input, size gui$Size) mut;
 AppKind.Params params(this AppKind);
 Unit show(this AppKind, shown AppKind.Params) mut;
 List[Int] held(this AppKind);
+List[U8] data(this AppKind);
+Unit restore(this AppKind, data List[U8]) mut;
 List[clapinfo$Note] playing(this AppKind);
 Unit hear(this AppKind, readings List[F32]) mut;
 ```
@@ -65,6 +68,8 @@ Unit hear(this AppKind, readings List[F32]) mut;
 | `params` | Before and after each frame, to find the parameters that the user edited in it (§7.2) |
 | `show` | Before each frame, with the current values (§7.1) |
 | `held` | After each frame, to find the parameters whose widgets the user holds (§7.2) |
+| `data` | After the app is made, after each frame, and after `restore`, to find the settings that a project saves besides the parameters (§9.2) |
+| `restore` | The host loads a state (§9) |
 | `playing` | After each frame, to find the notes that the user holds on the app's own keyboard (§7.4) |
 | `hear` | Before each frame, with the DSP's readings after the last block (§8.4) |
 
@@ -81,6 +86,7 @@ kind DspKind = #Type;
 
 DspKind(rate Float, maxFrames Int);
 Unit automate(this DspKind, id Int, value Float) mut;
+Unit receive(this DspKind, data List[U8]) mut;
 Unit noteOn(this DspKind, key Int, channel Int, velocity Float) mut;
 Unit noteOff(this DspKind, key Int, channel Int, velocity Float) mut;
 Unit choke(this DspKind, key Int, channel Int) mut;
@@ -93,6 +99,7 @@ List[F32] readings(this DspKind);
 | --- | --- |
 | `DspKind(rate, maxFrames)` | The host activates the plugin, with the sample rate and the largest block size |
 | `automate` | The parameter with the ID `id` changes: at a parameter event from the host, at its sample position (§6.2), at the start of a block when the user edited it or the host loaded a state (§7.1), and once for each parameter after activation |
+| `receive` | The app's data changed (§9.2): at the start of the next block, before the block's calls of `automate`, and once after activation and after a reset |
 | `noteOn`, `noteOff`, `choke` | At a note event from the host, at its sample position (§6.2). `noteOn` and `noteOff` also at the start of a block, when the user played a note in the plugin's window (§7.4) |
 | `render` | For each part of a block between events (§6.2) |
 | `value` | At the end of each block, to read the value the DSP uses for each parameter (§7.1) |
@@ -100,7 +107,7 @@ List[F32] readings(this DspKind);
 
 A host may end notes without naming each one: a `key` or a `channel` of -1 in `noteOff` and `choke` stands for every key or every channel. CLAP defines the number, and clap passes it on. A host may also give a note an ID and end it by the ID alone. The DSP knows a note by its key and its channel, so clap holds the last ID of each key and channel and passes on the key and the channel that belong to the ID.
 
-A requirement of `DspKind` names no other kind ([`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.11), so the DSP never receives an `App.Params` value. It receives every parameter value through `automate`, one value at a time, and reports each through `value`. One verb therefore handles the host's automation and the user's edits, and the DSP type depends on no other type of the plugin.
+A requirement of `DspKind` names no other kind ([`generics.md`](https://github.com/zane-lang/spec/blob/main/spec/generics.md) §3.11), so the DSP never receives an `App.Params` value. It receives every parameter value through `automate`, one value at a time, and reports each through `value`. It receives the app's data as bytes for the same reason. One verb therefore handles the host's automation and the user's edits, and the DSP type depends on no other type of the plugin.
 
 `render` takes the part's length in sample frames and the main input port's samples as one `List[F32]`, the channels one after another, and returns the output port's samples in the same layout. The samples stay 32-bit floats, as the host passes them, so clap copies them without converting. The DSP's own package knows the plugin's channel counts, which it also declares on the app type (§4.1).
 
@@ -134,7 +141,7 @@ The parameter list is an associated constant, so it belongs to the type and need
 
 ### 3.4 Only `core`, `gui` and `clapinfo` types cross
 
-The plugin's package, `synth` in the examples, declares the matches for the requirements. It cannot import `clap`: every import of a parameterized package writes the package's full argument list ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §3.10), and the only list that makes sense, `clap[synth$Synth]`, names `synth`'s own type, so `synth` and `clap` would import each other. Every requirement therefore names only types that both packages import: `core`'s `Int`, `Float`, `Bool`, `String`, `F32`, `U8` and `List`, `gui`'s `Drawn`, `Input`, `Size` and `Px`, `clapinfo$Parameter` (§4.2) and `clapinfo$Note` (§7.4). `clapinfo` is a plain package that takes no parameters, so `synth` and `clap` both import it.
+The plugin's package, `synth` in the examples, declares the matches for the requirements. It cannot import `clap`: every import of a parameterized package writes the package's full argument list ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §3.10), and the only list that makes sense, `clap[synth$Synth]`, names `synth`'s own type, so `synth` and `clap` would import each other. Every requirement therefore names only types that both packages import: `core`'s `Int`, `Float`, `Bool`, `String`, `F32`, `U8` and `List`, `gui`'s `Drawn`, `Input`, `Size` and `Px`, `clapinfo$Parameter` (§4.2) and `clapinfo$Note` (§7.4). `clapinfo` also holds the functions that write numbers as bytes and read them (§9.2). It is a plain package that takes no parameters, so `synth` and `clap` both import it.
 
 ### 3.5 An example plugin
 
@@ -285,7 +292,14 @@ clap keeps a plugin instance in two C-held objects ([`packages.md`](https://gith
 type Instance = #struct {
     _app App;
     _request _Request;
+    _data _Data;                // the app's data (§9.2)
     _window desktop$Embedded;   // the app's window, open or closed (§8.1)
+    ...                         // the last frame's time, and what the host does not know yet
+}
+
+type _Data = struct {      // written by main-thread calls, read by process
+    bytes List[U8];
+    revision Int;          // the number of times the data changed
 }
 
 type _Request = struct {   // written by main-thread calls, read by process
@@ -303,6 +317,7 @@ type _Request = struct {   // written by main-thread calls, read by process
 type Audio = #struct {
     _dsp App.Dsp;
     _shown _Shown;
+    _data _Data;           // the data that the DSP received last
     _readings List[F32];   // the DSP's readings after the last block (§8.4)
     ...                    // the sample rate and the largest block size
 }
@@ -317,7 +332,7 @@ The host creates the `Instance` when it creates the plugin instance, and an `Aud
 
 | Object | Borrowed mutably by | Read as a snapshot by |
 | --- | --- | --- |
-| `Instance` | Main-thread calls: GUI, parameters while the plugin is inactive, state | `process`, which reads `_request` |
+| `Instance` | Main-thread calls: GUI, parameters while the plugin is inactive, state | `process`, which reads `_request` and `_data` |
 | `Audio` | Audio-thread calls: `process`, and `flush` while the plugin is active | `zane_clap_follow`, which reads `_shown`, and `zane_clap_hear`, which reads `_readings` |
 
 CLAP calls one main-thread function at a time and one audio-thread function at a time, so no two calls borrow one object mutably at once. CLAP destroys an object only while the plugin's other calls on it have returned: it deactivates the plugin only while the audio thread is idle, and destroys the instance only after deactivating it.
@@ -343,16 +358,16 @@ clap's C code implements CLAP's `clap_entry`, plugin factory, plugin functions a
 | `zane_clap_follow` | `this Instance mut`, `audio Audio` | main | `params.get_value`, `state.save`, `plugin.deactivate` and the timer, before the call's own export, while active |
 | `zane_clap_hear` | `this Instance mut`, `audio Audio` | main | the timer, before `zane_clap_frame`, while active |
 | `zane_clap_value` | `this Instance`, a parameter ID | main | `params.get_value` |
-| `zane_clap_save` | `this Instance mut`; returns the saved bytes | main | `state.save` |
-| `zane_clap_load` | `this Instance mut`, the saved bytes | main | `state.load` |
+| `zane_clap_save` | `this Instance mut`; returns the bytes of the parameters and of the app's data | main | `state.save` |
+| `zane_clap_load` | `this Instance mut`, the bytes of the parameters and of the app's data | main | `state.load` |
 | `zane_clap_gui_open` | `this Instance mut`, the parent window, a width and a height; returns why the window did not open, or an empty text | main | `gui.set_parent` |
 | `zane_clap_gui_close` | `this Instance mut` | main | `gui.destroy`, and `plugin.destroy` while the window is open |
 | `zane_clap_gui_resize` | `this Instance mut`, a width and a height | main | `gui.create`, with the default size, and `gui.set_size` |
 | `zane_clap_gui_hide` | `this Instance mut`, whether to hide the window or to show it | main | `gui.create`, `gui.hide`, `gui.show` |
 | `zane_clap_gui_scale` | `this Instance mut`; returns the scale | main | `gui.get_size`, `gui.set_size` |
 | `zane_clap_gui_set_scale` | `this Instance mut`, the scale | main | `gui.set_scale` |
-| `zane_clap_let_go` | `this Instance mut`; returns whether the host has an edit to learn of | main | `gui.hide` and the end of the GUI, before the window closes (§7.2) |
-| `zane_clap_frame` | `this Instance mut`, the frame's time in nanoseconds; returns whether the host has an edit to learn of, and why the GPU failed, or an empty text | main | the timer (§8.2) |
+| `zane_clap_let_go` | `this Instance mut`; returns whether the host has an edit to learn of, and whether the app's data changed | main | `gui.hide` and the end of the GUI, before the window closes (§7.2) |
+| `zane_clap_frame` | `this Instance mut`, the frame's time in nanoseconds; returns whether the host has an edit to learn of, whether the app's data changed, and why the GPU failed, or an empty text | main | the timer (§8.2) |
 
 A `Factory` is a C-held object that holds the descriptor and the parameter list that `clap` assembles (§4), and their C-compatible copies. An exported lambda returns a value with lists only when its subject is `this T mut` ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §8.2), so the factory is what lets clap hand C the plugin's strings: `zane_clap_factory_info` returns them as byte lists that stay valid while the factory lives, and C copies them into the `clap_plugin_descriptor` and the parameter infos it keeps. A host may call `clap_entry.init` several times, so C counts the calls and destroys the factory when the last `deinit` has matched them.
 
@@ -362,16 +377,16 @@ The parent window crosses as an `I64` holding the native handle (`HWND`, `NSView
 
 `zane_clap_process` handles one host block in four steps:
 
-1. It compares the revision of `instance._request` with the revision in `this._shown`. When they differ, it reads the request as a snapshot, calls `this._dsp!automate(id, value)` for each parameter the user edited since, or for every parameter after a state load, and reports each edited one to the host (§7.2). It also calls `noteOn` and `noteOff` for the notes that the user started and ended in the window since (§7.4). Reading the revision alone copies no list, so a block without an edit reads one number of the request.
+1. It compares the revision of `instance._data` with the revision of the data that the DSP received last. When they differ, it reads the data as a snapshot and calls `this._dsp!receive(data)` (§9.2). It then compares the revision of `instance._request` with the revision in `this._shown`. When they differ, it reads the request as a snapshot, calls `this._dsp!automate(id, value)` for each parameter the user edited since, or for every parameter after a state load, and reports each edited one to the host (§7.2). It also calls `noteOn` and `noteOff` for the notes that the user started and ended in the window since (§7.4). Reading the revision alone copies no list, so a block without a change reads two numbers.
 2. It splits the block at the sample position of every parameter event and note event from the host. For each part, it calls `this._dsp!render(frames, input)` with the part's length and input samples, then hands the DSP the events at the part's end: `automate` for a parameter event, and `noteOn`, `noteOff` or `choke` for a note event.
 3. It joins the parts' output samples into the output it returns.
 4. For each parameter in `App.Params.list`, it stores `this._dsp:value(id)` in `this._shown`. It then stores `this._dsp:readings()` (§8.4).
 
-`zane_clap_reset` makes a new DSP, hands it each parameter's value from the current DSP through `automate`, and puts the new DSP in its place. A new DSP holds no voice, filter state or delay line, so `DspKind` needs no requirement for a reset.
+`zane_clap_reset` makes a new DSP, hands it the app's data through `receive` and each parameter's value from the current DSP through `automate`, and puts the new DSP in its place. A new DSP holds no voice, filter state or delay line, so `DspKind` needs no requirement for a reset.
 
 Splitting the block makes automation and notes sample-accurate without asking the DSP type to track event positions. A block with no events is one part, and `render` sees the whole block. A part without frames calls no `render`. A `render` that returns too few samples is silent after them, and samples past the last channel's reach no port.
 
-`zane_clap_activate` constructs the DSP with `App.Dsp(rate, maxFrames)`, calls `automate` once for each parameter with its value in `this._request`, and starts `_shown.revision` at `_request.reported`. The DSP therefore starts from the values the GUI shows, and the first block reports the edits made before it.
+`zane_clap_activate` constructs the DSP with `App.Dsp(rate, maxFrames)`, calls `receive` with the app's data and `automate` once for each parameter with its value in `this._request`, and starts `_shown.revision` at `_request.reported`. The DSP therefore starts from the values the GUI shows, and the first block reports the edits made before it.
 
 ## 7. Parameters
 
@@ -476,9 +491,44 @@ The host may process several blocks between two frames, or none. The app hears o
 
 ## 9. State
 
-`zane_clap_save` returns `instance._request.values:save()`. Before it, clap's C code calls `zane_clap_follow` while the plugin is active (§7.1), so the saved project holds the host's automation and the user's edits, also when the host keeps the window closed.
+### 9.1 The saved bytes
 
-`zane_clap_load` decodes the bytes with `App.Params.load(bytes)`, stores the result in `instance._request.values` and gives the load a revision. The next frame shows the loaded values, and the next block hands all of them to the DSP through `automate` (§6.2). The block reports none of them as an edit. clap's C code then calls the host's `rescan` with `CLAP_PARAM_RESCAN_VALUES`, on which the host reads the values again. `load` decides what bytes it cannot read become, such as the defaults of `App.Params()`; versioning the saved format is the plugin author's job. For an empty state, or one that the stream fails to deliver, `state.load` returns false and the current values stay.
+A saved state holds the bytes of `App.Params.save` and the bytes of the app's `data`. clap's C code writes the size of the first part in 8 bytes, with the lowest byte first, then the first part and then the second.
+
+`zane_clap_save` returns `instance._request.values:save()` and `instance._data.bytes`. Before it, clap's C code calls `zane_clap_follow` while the plugin is active (§7.1), so the saved project holds the host's automation and the user's edits, also when the host keeps the window closed.
+
+`zane_clap_load` calls `this._app!restore(data)`, decodes the parameters with `App.Params.load(bytes)`, stores the result in `instance._request.values` and gives the load a revision. The next frame shows the loaded values. The next block hands the DSP the data through `receive` and all of the values through `automate` (§6.2), and reports none of them as an edit. clap's C code then calls the host's `rescan` with `CLAP_PARAM_RESCAN_VALUES`, on which the host reads the values again. `load` and `restore` decide what bytes they cannot read become, such as the defaults of `App.Params()`; versioning the two formats is the plugin author's job. When the size does not fit the state, or the stream fails to deliver it, `state.load` returns false and the current values stay.
+
+### 9.2 Data besides the parameters
+
+A parameter is one number that the host shows and automates. The points of a `widgets$Curve`, the steps of a `widgets$StepSequencer` and the amounts of a `widgets$ModMatrix` are settings too, but a user adds and removes points, while a host expects a fixed list of parameters. The app returns such settings from `data`, as one list of bytes, and reads them back in `restore`. The DSP takes the same bytes in `receive`.
+
+`clapinfo$bytesOf` writes a list of numbers as bytes, and `clapinfo$numbersOf` reads them. `widgets$curveNumbers` and `widgets$curvePoints` turn the points of a curve into numbers and back. A plugin whose app has a curve in its field `_curve` declares:
+
+```zane
+List[U8] data(this Shaper) => clapinfo$bytesOf(widgets$curveNumbers(this._curve.points));
+
+Unit restore(this Shaper, data List[U8]) mut {
+    points List[widgets$CurvePoint] = widgets$curvePoints(clapinfo$numbersOf(data));
+    if(1 < points:size()) {
+        this._curve.points = points;
+    }
+    return Unit();
+}
+
+Unit receive(this Dsp, data List[U8]) mut {
+    this._points = widgets$curvePoints(clapinfo$numbersOf(data));
+    return Unit();
+}
+```
+
+The DSP reads the height of the curve with `widgets$curveAt(this._points, x)`. A plugin without such settings returns an empty list from `data`, and its `restore` and `receive` do nothing.
+
+What `data` leaves out is lost when the project closes. The notes of a `widgets$PianoRoll` belong to the host's own clips, so a plugin leaves them out, and it leaves out what a user expects to start afresh, such as the open page or the scroll position.
+
+After each frame, clap compares the bytes with those of the frame before. When they differ, it stores them with a new revision, and the next block hands them to the DSP. A drag of a point therefore changes the sound while the user drags. clap also calls the host's `mark_dirty`, which marks the project as changed. A host may add a step to its undo history for each call, so clap waits until the user releases the mouse button, and a drag is one step.
+
+`receive` runs on the audio thread, except after activation. It reads the bytes and must not read files or wait. `data` runs in each frame, so an app with much data keeps the bytes in a field and writes them again only after a change.
 
 ## 10. Testing
 
@@ -491,7 +541,8 @@ The `clap` repository's test package plays a host. It declares a fake app type w
 - hold the fake app's knob, let go of it and refuse events, and check the gesture events (§7.2);
 - play a note in a frame, and check the calls that the fake DSP receives (§7.4);
 - check that the app hears the fake DSP's readings (§8.4);
-- save and load state, and check that the values survive the round trip.
+- change the fake app's data in a frame, in a drag and by a load, and check the bytes that the fake DSP receives and the calls of the host's `mark_dirty` (§9.2);
+- save and load state, check that the values and the data survive the round trip, and check that the plugin refuses a state that ends too early.
 
 The checks of the parameters run frames without a window. The checks of the window run on Linux and Windows: the fake host opens an X11 or a Win32 window, embeds the GUI through CLAP's `gui` extension and fires the timer. It sends the view clicks, reads the pixels that its window shows, hides the GUI during a drag, resizes, scales, closes and reopens it, and opens the windows of two instances at once. On Linux they need an X11 display, which may be Xvfb, and a Vulkan driver, which may be Mesa's software driver. On Windows they need a desktop session and the graphics driver that Windows brings.
 

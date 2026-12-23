@@ -73,14 +73,16 @@ static bool start_timer(zane_clap_plugin *state) {
   return state->ticking;
 }
 
-/* A host that processes no audio receives the user's edits through a flush. */
-static void request_flush(zane_clap_plugin *state) {
-  if (state->host_params != NULL) state->host_params->request_flush(state->host);
+/* A host that processes no audio receives the user's edits through a flush. An
+   edit marks the project as changed by itself, and the app's data does not. */
+static void tell(zane_clap_plugin *state, zane_clap_change change) {
+  if (change.edited && state->host_params != NULL) state->host_params->request_flush(state->host);
+  if (change.unsaved && state->host_state != NULL) state->host_state->mark_dirty(state->host);
 }
 
 /* Ends the user's drag before the window stops receiving events. */
 static void let_go(zane_clap_plugin *state) {
-  if (zane_clap_let_go(state->instance)) request_flush(state);
+  tell(state, zane_clap_let_go(state->instance));
 }
 
 void zane_clap_gui_end(zane_clap_plugin *state) {
@@ -100,10 +102,10 @@ void zane_clap_plugin_frame(const clap_plugin_t *plugin) {
   if (state->audio != NULL) zane_clap_hear(state->instance, state->audio);
   zane_clap_frame_result result = zane_clap_frame(state->instance, now());
   /* The next call into Zane may free the text, and the host may flush during
-     `request_flush`. */
+     `tell`. */
   bool failed = result.failure.bytes.items.count > 0;
   if (failed) zane_clap_log(state, result.failure);
-  if (result.edited) request_flush(state);
+  tell(state, result.change);
   if (!failed && (result.open || !state->window)) return;
   stop_timer(state);
   let_go(state);

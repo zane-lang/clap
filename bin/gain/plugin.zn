@@ -64,6 +64,10 @@ List[Int] held(this Gain) {
 	return List(Int);
 }
 
+/// The project saves the parameter alone.
+List[U8] data(this Gain) => List(U8);
+Unit restore(this Gain, data List[U8]) mut => Unit();
+
 List[clapinfo$Note] playing(this Gain) => List(clapinfo$Note);
 
 /// The readings are the two levels in decibels that `Dsp.readings` returns.

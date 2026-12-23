@@ -1,0 +1,32 @@
+package clapinfo;
+
+import std.core$;
+
+/// Writes `numbers` as bytes, for data that a plugin saves in a project (design
+/// §9.2). `numbersOf` reads them.
+List[U8] bytesOf(numbers List[Float]) {
+	text String("");
+	in(numbers) {
+		(number);
+		text = text + String(number) + " ";
+	}
+	return text:bytes();
+}
+
+/// Reads the numbers that `bytesOf` wrote. Other bytes give an empty list.
+List[Float] numbersOf(bytes List[U8]) {
+	numbers List[Float] = List(Float);
+	parts List[String] = String(bytes):split(" ");
+	// `bytesOf` ends each number with a space, so the last part is empty.
+	loop(parts:size() - 1) {
+		(i);
+		number Float = parts[i]:parseFloat() ? unreadable {
+			return List(Float);
+		}
+		numbers!push(number);
+	}
+	if(~(parts[parts:size()] == "")) {
+		return List(Float);
+	}
+	return numbers;
+}

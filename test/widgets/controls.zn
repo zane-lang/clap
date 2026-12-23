@@ -235,6 +235,10 @@ Unit surfaces(this Checks) mut {
 Unit curves(this Checks) mut {
 	size gui$Size(216, 116);
 	curve widgets$Curve[widgets$AudioStyle] = widgets$Curve(List([widgets$CurvePoint(Float(0), Float(0), ~Float(0.5)), widgets$CurvePoint(Float(0.5), Float(1), Float(0.4)), widgets$CurvePoint(Float(1), Float(0.25))]));
+	numbers List[Float] = clapinfo$numbersOf(clapinfo$bytesOf(widgets$curveNumbers(curve.points)));
+	read List[widgets$CurvePoint] = widgets$curvePoints(numbers);
+	this!check(read:size() == 3 and read[1].bend == ~Float(0.5) and read[2].x == Float(0.5) and read[3].y == Float(0.25), "a curve's points survive a save");
+	this!check(clapinfo$numbersOf(String("1 x "):bytes()):size() == 0 and clapinfo$numbersOf(String("1 2"):bytes()):size() == 0 and clapinfo$numbersOf(List(U8)):size() == 0, "bytes that hold no numbers give none");
 	d gui$Drawn = put(gui$Drawn(), 0, 0, size, curve!widgets$draw(size, idle()));
 	this!check(widgets$curveAt(curve.points, Float(0)) == Float(0) and near(widgets$curveAt(curve.points, Float(0.5)), Float(1)) and 0.5 < widgets$curveAt(curve.points, Float(0.25)) and widgets$curveAt(curve.points, Float(1)) == Float(0.25), "a curve goes through its points and bends between them");
 	// The field starts at 8 and is 200 by 100.

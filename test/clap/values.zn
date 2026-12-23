@@ -273,3 +273,36 @@ Unit readings(this Session) mut {
 	this!_end();
 	return Unit();
 }
+
+/// Changes, saves and loads the shape, which is no parameter.
+Unit appData(this Session) mut {
+	this!_begin();
+	changes Int = Int(this._host!_changes());
+	this!_idle();
+	this!check(Int(this._host!_changes()) == changes, "a frame without a change leaves the project alone");
+	this._host!_frame(@primitives$I64(8), @primitives$I64(6));
+	this!check(Int(this._host!_changes()) == changes + 1, "a change marks the project as changed");
+	this!check(Bool(this._host!_activate()) and this!_process(4) and this!_holds(0, 0.5, 8.0), "a new DSP receives the data");
+	this._host!_frame(@primitives$I64(16), @primitives$I64(6));
+	this!check(this!_process(4) and this!_holds(0, 0.5, 16.0) and this!_reportsNothing(), "the next block hands the DSP the change, which is no edit of a parameter");
+	this._host!_reset();
+	this!check(this!_process(4) and this!_holds(0, 0.5, 16.0), "a DSP after a reset keeps the data");
+	this!check(Bool(this._host!_save()), "the plugin saves the data");
+	this._host!_frame(@primitives$I64(24), @primitives$I64(6));
+	this!check(this!_process(4) and this!_holds(0, 0.5, 24.0), "the user changes the data again");
+	changes = Int(this._host!_changes());
+	this!check(Bool(this._host!_load()) and this!_process(4) and this!_holds(0, 0.5, 16.0), "the DSP receives the loaded data before the next frame");
+	this!_idle();
+	this!check(Int(this._host!_changes()) == changes and this!_process(4) and this!_holds(0, 0.5, 16.0), "the app keeps the loaded data, which is no change");
+	this._host!_deactivate();
+	this!_end();
+	this!_begin();
+	this!check(Bool(this._host!_load()) and Bool(this._host!_activate()) and this!_process(4) and this!_holds(0, 0.5, 16.0), "a new instance loads the data");
+	this._host!_deactivate();
+	// The state holds 8 bytes for the size, then "0.5 0" and "16 ".
+	this._host!_cut(@primitives$I64(6));
+	this!check(~Bool(this._host!_load()), "the plugin refuses a state that ends too early");
+	this._host!_forget();
+	this!_end();
+	return Unit();
+}
