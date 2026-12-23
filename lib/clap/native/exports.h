@@ -107,7 +107,8 @@ void zane_clap_gui_hide(void *instance, bool hidden);
 double zane_clap_gui_scale(void *instance);
 void zane_clap_gui_set_scale(void *instance, double scale);
 
-/* `_Frame`: the changes for the host, whether the window is open, and why the GPU could not draw it, or an empty text. */
+/* `_Frame`: the changes for the host, whether the window is open, and why the GPU
+   could not draw it, or an empty text. */
 typedef struct {
   zane_clap_change change;
   int64_t open;

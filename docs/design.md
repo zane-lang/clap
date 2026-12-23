@@ -501,7 +501,7 @@ A saved state holds the bytes of `App.Params.save` and the bytes of the app's `d
 
 ### 9.2 Data besides the parameters
 
-A parameter is one number that the host shows and automates. The points of a `widgets$Curve`, the steps of a `widgets$StepSequencer` and the amounts of a `widgets$ModMatrix` are settings too, but a user adds and removes points, while a host expects a fixed list of parameters. The app returns such settings from `data`, as one list of bytes, and reads them back in `restore`. The DSP takes the same bytes in `receive`.
+A parameter is one number that the host shows and automates. The points of a `widgets$Curve`, the steps of a `widgets$StepSequencer` and the amounts of a `widgets$ModMatrix` are settings too, but a user adds and removes points, while the list of parameters is fixed. The app returns such settings from `data`, as one list of bytes, and reads them back in `restore`. The DSP takes the same bytes in `receive`.
 
 `clapinfo$bytesOf` writes a list of numbers as bytes, and `clapinfo$numbersOf` reads them. `widgets$curveNumbers` and `widgets$curvePoints` turn the points of a curve into numbers and back. A plugin whose app has a curve in its field `_curve` declares:
 
