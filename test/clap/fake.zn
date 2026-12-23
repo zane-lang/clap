@@ -5,11 +5,15 @@ import tessera.gui;
 import clapinfo;
 
 /// The fake plugin the tests run: a gain with a second, stepped parameter.
+/// The tests act as the user through the window's size: at a height of 1 the
+/// user turns the gain's knob to the width, at 2 the user takes hold of the
+/// knob, and at 3 the user lets go.
 type Fake = struct {
 	_values Values;
+	_held Bool;
 }
 
-Fake() => init{ _values = Values(); }
+Fake() => init{ _values = Values(); _held = Bool(false); }
 
 alias Fake.Dsp = Gain;
 alias Fake.Params = Values;
@@ -28,12 +32,29 @@ Fake.width gui$Px(320);
 Fake.height gui$Px(200);
 Fake.resizable Bool(true);
 
-gui$Drawn frame(this Fake, input gui$Input, size gui$Size) mut => gui$Drawn();
+gui$Drawn frame(this Fake, input gui$Input, size gui$Size) mut {
+	if(size.height.value == Float(1)) {
+		this._values.gain = size.width.value;
+	}
+	if(size.height.value == Float(2)) {
+		this._held = Bool(true);
+	}
+	if(size.height.value == Float(3)) {
+		this._held = Bool(false);
+	}
+	return gui$Drawn();
+}
 
 Values params(this Fake) => this._values;
 
+/// The gain's knob has a stop at each quarter, so it shows the nearest stop. It
+/// ignores the shown value while the user holds it.
 Unit show(this Fake, shown Values) mut {
+	if(this._held) {
+		return Unit();
+	}
 	this._values = shown;
+	this._values.gain = Float(Int.truncate(shown.gain * Float(4) + 0.5)) / Float(4);
 	return Unit();
 }
 
@@ -44,7 +65,21 @@ type Values = struct {
 
 Values() => init{ gain = Float(0.5); mode = Float(0); }
 
-Values.load(bytes List[U8]) => Values();
+/// Reads the two numbers that `save` wrote. Other bytes give the default
+/// values.
+Values.load(bytes List[U8]) {
+	numbers List[String] = String(bytes):split(" ");
+	loaded Values();
+	if(numbers:size() == 2) {
+		loaded.gain = numbers[1]:parseFloat() ? unreadable {
+			resolve loaded.gain;
+		}
+		loaded.mode = numbers[2]:parseFloat() ? unreadable {
+			resolve loaded.mode;
+		}
+	}
+	return loaded;
+}
 
 Values.list List([
 	clapinfo$Parameter{id = 7; name = "Gain"; min = 0.0; max = 1.0; default = 0.5;},
@@ -67,7 +102,7 @@ Unit set(this Values, id Int, value Float) mut {
 	return Unit();
 }
 
-List[U8] save(this Values) => String(this.gain):bytes();
+List[U8] save(this Values) => (String(this.gain) + " " + String(this.mode)):bytes();
 
 /// Multiplies the input by the gain, and adds a number that each note call
 /// sets, so the samples show which calls came before them.

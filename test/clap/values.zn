@@ -1,0 +1,152 @@
+package test;
+
+import std.core$;
+
+// The checks of parameter values, which the user, the host and a saved state
+// all set. The fake plugin's gain has the ID 7 and its mode the ID 3.
+
+Float _value(this Session, id Int) mut => Float(this._host!_value(@primitives$I64(id)));
+
+/// Whether the last block or flush reported a new gain and nothing else.
+Bool _reports(this Session, gain Float) mut =>
+	Int(this._host!_reports()) == 1 and Bool(this._host!_reported(@primitives$I64(0), @primitives$I64(7), @primitives$F64(gain)));
+
+Bool _reportsNothing(this Session) mut => Int(this._host!_reports()) == 0;
+
+Unit _flush(this Session) mut {
+	this._host!_flush();
+	return Unit();
+}
+
+/// A frame in which the user does nothing.
+Unit _idle(this Session) mut {
+	this._host!_frame(@primitives$F64(320.0), @primitives$F64(200.0));
+	return Unit();
+}
+
+/// A frame in which the user turns the gain's knob to `gain`.
+Unit _turn(this Session, gain Float) mut {
+	this._host!_frame(@primitives$F64(gain), @primitives$F64(1.0));
+	return Unit();
+}
+
+Unit _begin(this Session) mut {
+	this!check(Bool(this._host!_open()) and Bool(this._host!_create(@primitives$String("org.example.fake"))), "the host creates the plugin");
+	return Unit();
+}
+
+Unit _end(this Session) mut {
+	this._host!_destroy();
+	this._host!_close();
+	return Unit();
+}
+
+/// Reads the list of parameters.
+Unit listParameters(this Session) mut {
+	first @primitives$I64 = @primitives$I64(0);
+	second @primitives$I64 = @primitives$I64(1);
+	this!_begin();
+	this!check(Int(this._host!_parameterCount()) == 2, "the host lists both parameters");
+	this!check(Int(this._host!_parameterId(first)) == 7 and String(this._host!_parameterName(first)) == "Gain" and String(this._host!_parameterModule(first)) == "", "the host reads the first parameter");
+	this!check(Int(this._host!_parameterId(second)) == 3 and String(this._host!_parameterName(second)) == "Mode" and String(this._host!_parameterModule(second)) == "Extra" and Float(this._host!_parameterMax(second)) == 4.0, "the host reads the second parameter");
+	this!check(Int(this._host!_parameterFlags(first)) == 32 and Int(this._host!_parameterFlags(second)) == 1, "the first parameter is automatable and the second is stepped");
+	this!check(this!_value(7) == 0.5 and this!_value(3) == 0.0, "the host reads the default values");
+	this!check(String(this._host!_toText(@primitives$I64(7), @primitives$F64(0.25))) == "0.25" and String(this._host!_toText(@primitives$I64(3), @primitives$F64(2.75))) == "2" and String(this._host!_toText(@primitives$I64(3), @primitives$F64(~Float(0.5)))) == "0", "a stepped parameter's text is a whole number");
+	this!check(Float(this._host!_fromText(@primitives$I64(7), @primitives$String("0.75"))) == 0.75 and Float(this._host!_fromText(@primitives$I64(7), @primitives$String("loud"))) == Float(0) - 1.0, "the plugin reads a number and refuses another text");
+	this!_end();
+	return Unit();
+}
+
+/// Sets values while the plugin is inactive.
+Unit inactiveValues(this Session) mut {
+	this!_begin();
+	this!_automate(0, 7, 0.3);
+	this!_flush();
+	this!check(this!_value(7) == 0.3 and this!_reportsNothing(), "a flush sets a value of an inactive plugin");
+	this!_idle();
+	this!_flush();
+	this!check(this!_value(7) == 0.3 and this!_reportsNothing(), "a knob that rounds the shown value edits nothing");
+	this!_turn(0.75);
+	this!check(Int(this._host!_flushRequests()) == 1 and this!_value(7) == 0.75, "an edit asks for a flush and changes the value");
+	this!_flush();
+	this!check(this!_reports(0.75), "the flush reports the edit");
+	this!_flush();
+	this!check(this!_reportsNothing(), "the next flush does not repeat it");
+	this!_turn(0.25);
+	this!check(Bool(this._host!_activate()) and this!_process(4) and this!_holds(0, 0.25, 0.0) and this!_reports(0.25), "the first block reports an edit from before the activation");
+	this!check(this!_process(4) and this!_reportsNothing(), "the second block does not repeat it");
+	this._host!_deactivate();
+	this!_flush();
+	this!check(this!_reportsNothing(), "a flush after the deactivation does not repeat it");
+	this!_end();
+	return Unit();
+}
+
+/// Sets values while the plugin is active.
+Unit activeValues(this Session) mut {
+	this!_begin();
+	this!check(Bool(this._host!_activate()), "the plugin activates");
+	this!_automate(0, 7, 0.3);
+	this!check(this!_process(4) and this!_value(7) == 0.3, "the host reads the value it automated");
+	this!_idle();
+	this!check(this!_process(4) and this!_reportsNothing() and this!_holds(0, 0.3, 0.0), "a knob that rounds the host's value edits nothing");
+	this!_turn(1.0);
+	this!check(this!_value(7) == 1.0, "the host reads an edit before the next block");
+	this!check(this!_process(4) and this!_reports(1.0) and this!_holds(0, 1.0, 0.0), "the next block reports the edit and follows it");
+	this!_turn(0.75);
+	this!_automate(1, 7, Float(1) / Float(0));
+	this!_automate(2, 7, 0.5);
+	this!check(this!_process(4) and this!_reports(0.75) and this!_holds(1, 0.75, 0.0) and this!_holds(2, 0.5, 0.0) and this!_value(7) == 0.5, "the host's value replaces an edit from its event's frame on, and an infinite one is left alone");
+	this!_idle();
+	this!check(this!_process(4) and this!_reportsNothing() and this!_holds(0, 0.5, 0.0), "the replaced edit does not come back");
+	// The user holds the knob still while the host automates it.
+	this._host!_frame(@primitives$F64(0.0), @primitives$F64(2.0));
+	this!_automate(0, 7, 0.3);
+	this!check(this!_process(4) and this!_reportsNothing(), "taking hold of a knob edits nothing");
+	this!_idle();
+	this!check(this!_process(4) and this!_reportsNothing() and this!_holds(0, 0.3, 0.0), "the host's value wins over a knob the user holds still");
+	this!_turn(1.0);
+	this!check(this!_process(4) and this!_reports(1.0) and this!_holds(0, 1.0, 0.0), "the user's value wins when the held knob turns");
+	this._host!_frame(@primitives$F64(0.0), @primitives$F64(3.0));
+	this!_automate(0, 3, 2.0);
+	this!check(this!_process(4), "the host automates the mode");
+	this!_turn(0.25);
+	this!check(this!_process(4) and this!_reports(0.25) and this!_value(3) == 2.0, "an edit of one parameter keeps the host's value of the other");
+	this!_automate(0, 7, 0.75);
+	this!_flush();
+	this!check(this!_value(7) == 0.75 and this!_reportsNothing(), "a flush sets a value of an active plugin");
+	this!_turn(0.5);
+	this!_flush();
+	this!check(this!_reports(0.5), "a flush of an active plugin reports an edit");
+	this!_automate(0, 7, 0.3);
+	this!check(this!_process(4), "the host automates the gain");
+	this._host!_deactivate();
+	this!check(this!_value(7) == 0.3 and Bool(this._host!_activate()) and this!_process(4) and this!_holds(0, 0.3, 0.0) and this!_reportsNothing(), "a value outlives the activation");
+	this._host!_deactivate();
+	this!_end();
+	return Unit();
+}
+
+/// Saves and loads the plugin's state.
+Unit savedState(this Session) mut {
+	this!_begin();
+	this!check(~Bool(this._host!_load()), "the plugin refuses an empty state");
+	this!check(Bool(this._host!_activate()), "the plugin activates");
+	this!_automate(0, 7, 0.75);
+	this!_automate(0, 3, 2.0);
+	this!check(this!_process(4) and Bool(this._host!_save()), "the plugin saves values the host automated");
+	this!_automate(0, 7, 0.3);
+	this!_automate(0, 3, 1.0);
+	this!check(this!_process(4) and this!_value(7) == 0.3, "the host automates other values");
+	this!check(Bool(this._host!_load()) and Int(this._host!_rescans()) == 1, "the plugin loads the state and has the host read the values");
+	this!check(this!_value(7) == 0.75 and this!_value(3) == 2.0, "the host reads the loaded values before the next block");
+	this!_idle();
+	this!check(this!_process(4) and this!_reportsNothing() and this!_holds(0, 0.75, 0.0) and this!_value(3) == 2.0, "the next block follows the loaded values and reports none");
+	this._host!_deactivate();
+	this!_end();
+	this!_begin();
+	this!check(this!_value(7) == 0.5 and Bool(this._host!_load()) and this!_value(7) == 0.75 and this!_value(3) == 2.0, "a new instance loads the state while it is inactive");
+	this._host!_forget();
+	this!_end();
+	return Unit();
+}

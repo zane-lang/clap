@@ -1,2 +1,3 @@
 # Build output of `zane build` and `zane test`.
 /out/
+compile_commands.json

@@ -19,7 +19,7 @@ The repository holds two library packages:
 | `clap` | The parameterized package `clap[App AppKind]`: `AppKind`, `DspKind` and `ParamsKind`, which the plugin's types satisfy, `Descriptor`, which reads the facts that the app type declares, and the C code that implements CLAP |
 | `clapinfo` | `clapinfo$Parameter`, the facts of one parameter, which the plugin's package lists and `clap` reads |
 
-[`docs/design.md`](docs/design.md) records the design, the decisions behind it and the order of implementation. The repository builds steps 1 to 3 of the design's §11. A host lists a plugin built with it, processes audio through it, and sends it notes and automation. The plugin does not offer the host its list of parameters yet, saves no state and opens no window.
+[`docs/design.md`](docs/design.md) records the design, the decisions behind it and the order of implementation. The repository builds steps 1 to 4 of the design's §11. A host lists a plugin built with it, processes audio through it, sends it notes and automation, shows and sets its parameters, and saves and loads its state. The plugin opens no window yet.
 
 The app is the same type that [tessera](https://github.com/zane-lang/tessera)'s desktop runner opens in a window. Its `frame` method returns a `gui$Drawn`, and the design has clap draw that list in the host's window, so one app runs both as a desktop program and as a plugin.
 

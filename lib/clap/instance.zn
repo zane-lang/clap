@@ -1,16 +1,116 @@
 package clap[App AppKind];
 
 import std.core$;
+import tessera.gui;
+import clapinfo;
 
 /// The part of a plugin instance that the host's main thread calls into
 /// (design §5).
 type Instance = #struct {
 	_app App;
-	// The parameter values that an activation hands the DSP.
-	_values App.Params;
+	_request _Request;
+	// The time of the last frame in nanoseconds, or 0 before the first.
+	_framed Int;
 }
 
-Instance() => init{ _app = App(); _values = App.Params(); }
+Instance() => init{ _app = App(); _request = _Request(App.Params()); _framed = Int(0); }
+
+// The parameter values of the main thread, which `process` reads. Each edit
+// by the user and each state load has the next number as its revision.
+type _Request = struct {
+	values App.Params;
+	// The revision of the last edit of each parameter, in the order of
+	// `App.Params.list`.
+	edits List[Int];
+	// The revision of the last state load.
+	loaded Int;
+	revision Int;
+	// The last revision whose edits clap has reported to the host.
+	reported Int;
+}
+
+_Request(values App.Params) => init{
+	values;
+	edits = List(App.Params.list:size(), Int(0));
+	loaded = Int(0);
+	revision = Int(0);
+	reported = Int(0);
+}
+
+// The value of a parameter that the user edited, for the host. The C `struct`
+// in `native/exports.h` has the same fields.
+type _Report = struct {
+	id Int;
+	value Float;
+}
+
+_Report(id Int, value Float) => init{ id; value; }
+
+// The parameters that the user edited after the revision `known`.
+List[_Report] _edited(this _Request, known Int) {
+	reports List[_Report] = List(_Report);
+	loop(App.Params.list:size()) {
+		(i);
+		if(known < this.edits[i]) {
+			id Int = App.Params.list[i].id;
+			reports!push(_Report(id, this.values:value(id)));
+		}
+	}
+	return reports;
+}
+
+// Takes over the values that the DSP uses. A parameter whose last edit or
+// load the DSP has not followed yet keeps its value.
+Unit _take(this _Request, shown _Shown) mut {
+	this.reported = shown.revision;
+	if(shown.revision < this.loaded) {
+		return Unit();
+	}
+	loop(App.Params.list:size()) {
+		(i);
+		if(~(shown.revision < this.edits[i])) {
+			id Int = App.Params.list[i].id;
+			this.values!set(id, shown.values:value(id));
+		}
+	}
+	return Unit();
+}
+
+// Records an edit of each parameter whose value differs between the app
+// before a frame and the app after it. Returns whether there is one.
+Bool _edit(this _Request, before App.Params, after App.Params) mut {
+	revision Int = this.revision + 1;
+	edited Bool = Bool(false);
+	loop(App.Params.list:size()) {
+		(i);
+		id Int = App.Params.list[i].id;
+		if(~(before:value(id) == after:value(id))) {
+			this.values!set(id, after:value(id));
+			this.edits[i] = revision;
+			edited = Bool(true);
+		}
+	}
+	if(edited) {
+		this.revision = revision;
+	}
+	return edited;
+}
+
+// Runs one frame of the app. The app shows the current values first, and the
+// values it holds then are what the frame's edits are measured against
+// (design §7.2).
+Bool _frame(this Instance, size gui$Size, time Int) mut {
+	this._app!show(this._request.values);
+	before App.Params = this._app:params();
+	delta Float = Float(0);
+	if(0 < this._framed) {
+		delta = Float(time - this._framed) / Float(1000000000);
+	}
+	this._framed = time;
+	nowhere gui$Point = gui$Point(gui$Px(Float(0)), gui$Px(Float(0)));
+	this._app!frame(gui$Input(nowhere, List(gui$Event), Float(time) / Float(1000000000), delta), size);
+	return this._request!_edit(before, this._app:params());
+}
 
 createInstance ^Instance() {
 	return Instance();
@@ -19,3 +119,39 @@ createInstance ^Instance() {
 destroyInstance @primitives$Unit(instance ^Instance) {
 	return @primitives$Unit();
 } export "zane_clap_destroy";
+
+follow @primitives$Unit(this Instance, audio Audio) mut {
+	this._request!_take(audio._shown);
+	return @primitives$Unit();
+} export "zane_clap_follow";
+
+parameterValue @primitives$F64(this Instance, id @primitives$I64) {
+	return @primitives$F64(this._request.values:value(Int(id)));
+} export "zane_clap_value";
+
+flushInactive List[_Report](this Instance, events List[_Event]) mut {
+	reports List[_Report] = this._request:_edited(this._request.reported);
+	this._request.reported = this._request.revision;
+	in(events) {
+		(event);
+		if(event.action == _automation) {
+			this._request.values!set(event.id, event.value);
+		}
+	}
+	return reports;
+} export "zane_clap_flush_inactive";
+
+save List[U8](this Instance) mut {
+	return this._request.values:save();
+} export "zane_clap_save";
+
+load @primitives$Unit(this Instance, bytes List[U8]) mut {
+	this._request.values = App.Params.load(bytes);
+	this._request.revision = this._request.revision + 1;
+	this._request.loaded = this._request.revision;
+	return @primitives$Unit();
+} export "zane_clap_load";
+
+frame @primitives$Bool(this Instance, width @primitives$F64, height @primitives$F64, time @primitives$I64) mut {
+	return @primitives$Bool(this!_frame(gui$Size(gui$Px(Float(width)), gui$Px(Float(height))), Int(time)));
+} export "zane_clap_frame";

@@ -2,5 +2,8 @@ c [
     setting  value                target
     source   native/entry.c       *
     source   native/plugin.c      *
+    source   native/events.c      *
+    source   native/params.c      *
+    source   native/state.c       *
     include  vendor/clap/include  *
 ]
