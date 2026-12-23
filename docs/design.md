@@ -166,19 +166,19 @@ Synth.name String("Synth");
 
 ### 3.6 The `widgets` package
 
-`widgets` holds the controls and displays that audio plugins need and most other programs do not. General controls, such as buttons and text fields, belong to tessera's `gui`. Each widget follows tessera's protocol ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §3): it is a value `struct` with a `size` and a `draw` method, and it reports its value through a field.
+`widgets` holds the controls and displays that audio plugins need and most other programs do not. General controls, such as buttons and text fields, belong to tessera's `gui`, and graphs of data and functions to its `plot`. Each widget follows tessera's protocol ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §3): it is a value `struct` with a `size` and a `draw` method, and it reports its value through a field.
 
 | Group | Widgets |
 | --- | --- |
 | One value | `Knob`, `StripKnob`, `Fader`, `PitchWheel`, `ModWheel`, `ValueBox`, `ParamToggle`, `ParamSelect`, `PresetBar` |
 | Every parameter | `ParamList` |
 | Several values | `XYPad`, `Envelope`, `ModRange`, `ModMatrix`, `MultiSlider`, `StepSequencer` |
-| Curves | `Curve`, `FilterCurve`, `Plot` |
+| Curves | `Curve`, `FilterCurve` |
 | Notes | `Keyboard`, `PianoRoll` |
 | Levels | `Meter`, `ReductionMeter`, `LoudnessMeter`, `Led`, `Marks` |
 | Signals | `Waveform`, `Scope`, `Spectrum`, `Spectrogram`, `Goniometer`, `Tuner` |
 
-`widgets` imports `gui`, `clapinfo` and `signal`, and not `clap`. A plugin's package can therefore import it, although it cannot import `clap` (§3.4), and a desktop program can use a knob without building the CLAP code. A widget holds plain values and no parameter ID: the app copies the values between its widgets and `App.Params` in `params` and `show` (§3.1). `ParamList` is the exception. It takes `App.Params.list` and makes a control for each entry, so the app reads and writes its values by parameter ID, through `value` and `set`.
+`widgets` imports `gui`, `plot`, `clapinfo` and `signal`, and not `clap`. A plugin's package can therefore import it, although it cannot import `clap` (§3.4), and a desktop program can use a knob without building the CLAP code. A widget holds plain values and no parameter ID: the app copies the values between its widgets and `App.Params` in `params` and `show` (§3.1). `ParamList` is the exception. It takes `App.Params.list` and makes a control for each entry, so the app reads and writes its values by parameter ID, through `value` and `set`.
 
 A control that the user drags has a `dragging` method, and a control with several values has a `held` method that returns the numbers of the values the user holds. The app builds the result of its own `held` from them (§3.1), and leaves a held widget alone in `show`.
 
@@ -190,6 +190,13 @@ text String = cutoff:widgets$text(cutoff:widgets$value(Float(0.5)));   // "632 H
 ```
 
 Each widget takes its look from a style, as tessera's widgets do ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §5.7). `KnobStyle`, `DisplayStyle`, `MeterStyle`, `KeyStyle`, `RollStyle` and `ParamStyle` are kinds that list the colours and boxes that the widgets read. `AudioStyle` satisfies all of them and the kinds of tessera's own widgets, and it is the default: `widgets$Knob(0.5)` is a `widgets$Knob[widgets$AudioStyle]`. A plugin with a look of its own declares a style type and passes a value of it as the last argument.
+
+`AudioStyle` also satisfies `plot$PlotStyle`, so a plot can look like the displays beside it. The graph of a waveshaper, whose list `heights` holds its output for inputs from -1 to 1:
+
+```zane
+line plot$Series = plot$Series.samples(heights, ~Float(1), Float(1)):plot$filledTo(Float(0));
+shaper plot$Plot[widgets$AudioStyle] = plot$Plot(List([line]), widgets$AudioStyle());
+```
 
 ### 3.7 The `signal` package
 
@@ -463,7 +470,7 @@ The GUI embeds itself through the window API of its platform: `win32`, `cocoa` o
 
 clap registers one timer with the host's timer-support extension when the window opens, at 16 milliseconds, which is about 60 frames a second. Each time the timer fires, clap's C code reads the platform's monotonic clock, calls `zane_clap_follow` and `zane_clap_hear` (while the plugin is active), and then calls `zane_clap_frame` with the reading as an `I64` of nanoseconds. `zane_clap_frame` converts the reading to seconds, the unit of `gui$Input`, and `view!input(time)` builds the input from that time, the time since the previous frame and every event that arrived since then. clap passes the window's current size, calls `frame` once and draws the result. A widget reads the frame's time through `input:time()` and `input:delta()`, as under tessera's desktop runner ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §5.4), so the plugin reads no clock in Zane.
 
-clap calls `frame` on every tick, with or without events. An app that wants to skip work caches its last `gui$Drawn` in a field and returns it when nothing has changed. The `gui` package stays free of a damage model, and an animated widget, such as a meter, simply draws again on the next tick and advances by `input:delta()`. While the host hides the window, clap stops the timer and the app runs no frames.
+clap calls `frame` on every tick, with or without events. An app that wants to skip work caches its last `gui$Drawn` in a field and returns it when nothing has changed. An animated widget, such as a meter, draws again on the next tick and advances by `input:delta()`. tessera's desktop runner instead draws a frame only after an event or a request. `Meter` and `Spectrum` therefore call `gui$animate` while they fall, so they also move in a desktop program. A desktop program that sets new levels without an event calls `gui$animate` itself. While the host hides the window, clap stops the timer and the app runs no frames.
 
 When the GPU fails, clap writes the reason to the host's log, closes the window, stops the timer and calls the host's `closed`. The host may then destroy the GUI and create it again. The audio goes on without the window. clap does the same, without an entry in the log, when the host has destroyed the parent window before it calls `gui.destroy`: the view closes, and the next frame finds that out through `view!isOpen()`.
 

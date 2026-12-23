@@ -2,6 +2,7 @@ package widgets;
 
 import std.core$;
 import tessera.gui$;
+import tessera.plot;
 
 /// What a knob, a fader and a wheel draw with. `track`, `fill` and `thumb` come
 /// from tessera's `TrackStyle`.
@@ -42,7 +43,7 @@ kind RollStyle = DisplayStyle and KeyStyle;
 
 /// The style of the widgets that name none. It draws from tessera's `Theme`, and
 /// it has the methods of `gui$DefaultStyle` too, so one value styles the widgets
-/// of both packages.
+/// of both packages, and those of `plot$PlotStyle`, so it styles a `plot$Plot`.
 type AudioStyle = struct {
 	base DefaultStyle;
 }
@@ -55,6 +56,15 @@ Color mark(this AudioStyle, state State) => this.base.theme.ink;
 
 Box display(this AudioStyle) => Box{ padding = Insets(1); fill = Paint(this.base.theme.surface:fade(Float(0.6))); radii = Radii(this.base.theme.radius * Float(0.66)); borderWidth = 1; borderColor = this.base.theme.raised; }
 Color grid(this AudioStyle) => this.base.theme.raised:fade(Float(0.8));
+
+/// The box of a display, with room around the axes of a `plot$Plot`.
+Box chart(this AudioStyle) {
+	box Box = this:display();
+	box.padding = Insets(8);
+	return box;
+}
+/// The colours of a `Spectrogram`.
+plot$ColorMap heat(this AudioStyle) => _heat;
 
 Color curve(this AudioStyle, number Int) {
 	if(number == 2) {

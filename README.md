@@ -32,12 +32,12 @@ The app is the same type that [tessera](https://github.com/zane-lang/tessera)'s 
 | One value | `Knob`, `StripKnob` (a knob from a picture), `Fader`, `PitchWheel`, `ModWheel`, `ValueBox`, `ParamToggle`, `ParamSelect`, `PresetBar` |
 | Every parameter | `ParamList`, a finished GUI from a plugin's parameter list |
 | Several values | `XYPad`, `Envelope`, `ModRange`, `ModMatrix`, `MultiSlider`, `StepSequencer` |
-| Curves | `Curve`, `FilterCurve`, `Plot` |
+| Curves | `Curve`, `FilterCurve` |
 | Notes | `Keyboard`, `PianoRoll` |
 | Levels | `Meter`, `ReductionMeter`, `LoudnessMeter`, `Led`, `Marks` |
 | Signals | `Waveform`, `Scope`, `Spectrum`, `Spectrogram`, `Goniometer`, `Tuner` |
 
-Buttons, text fields, menus and layouts come from tessera's `gui`. The [design document](docs/design.md) describes how the widgets take a style (§3.6), how a display receives numbers from the audio thread (§8.4), and how a project saves settings that are no parameters, such as the points of a `Curve`, and the DSP receives them (§9.2).
+Buttons, text fields, menus and layouts come from tessera's `gui`, and graphs of data and functions from its `plot`. The [design document](docs/design.md) describes how the widgets take a style (§3.6), how a display receives numbers from the audio thread (§8.4), and how a project saves settings that are no parameters, such as the points of a `Curve`, and the DSP receives them (§9.2).
 
 ## Your first plugin
 
