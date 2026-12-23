@@ -1,7 +1,7 @@
 package gain;
 
 import std.core$;
-import clapinfo;
+import clap.clapinfo;
 
 type Params = struct {
 	_gain Float;

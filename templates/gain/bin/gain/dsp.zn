@@ -1,7 +1,7 @@
 package gain;
 
 import std.core$;
-import signal;
+import clap.signal;
 
 type Dsp = #struct {
 	_gain Float;

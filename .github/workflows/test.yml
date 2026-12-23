@@ -56,14 +56,16 @@ jobs:
           name: golden-actual
           path: test/**/*.actual.png
           if-no-files-found: ignore
+      # The example plugin, which is also the template that `zane new` copies.
       - run: zane build
+        working-directory: templates/gain
       - name: Install clap-validator
         run: |
           curl -fsSL --proto '=https' "https://github.com/free-audio/clap-validator/releases/download/$CLAP_VALIDATOR_VERSION/clap-validator-$CLAP_VALIDATOR_VERSION-ubuntu-18.04.tar.gz" -o clap-validator.tar.gz
           echo "$CLAP_VALIDATOR_SHA256  clap-validator.tar.gz" | sha256sum --check --strict
           tar -xzf clap-validator.tar.gz -C "$RUNNER_TEMP"
           rm clap-validator.tar.gz
-      - run: '"$RUNNER_TEMP/clap-validator" validate out/host/gain.so'
+      - run: '"$RUNNER_TEMP/clap-validator" validate templates/gain/out/host/gain.so'
 
   # The same steps on Windows. Direct3D 12 draws the window with WARP, the
   # software renderer that is part of Windows.
@@ -98,11 +100,13 @@ jobs:
           name: golden-actual-windows
           path: test/**/*.actual.png
           if-no-files-found: ignore
+      # The example plugin, which is also the template that `zane new` copies.
       - run: zane build
+        working-directory: templates/gain
       - name: Install clap-validator
         run: |
           curl -fsSL --proto '=https' "https://github.com/free-audio/clap-validator/releases/download/$CLAP_VALIDATOR_VERSION/clap-validator-$CLAP_VALIDATOR_VERSION-windows.zip" -o clap-validator.zip
           echo "$CLAP_VALIDATOR_WINDOWS_SHA256  clap-validator.zip" | sha256sum --check --strict
           "$SYSTEMROOT/System32/tar.exe" -xf clap-validator.zip -C "$RUNNER_TEMP"
           rm clap-validator.zip
-      - run: '"$RUNNER_TEMP/clap-validator.exe" validate out/host/gain.dll'
+      - run: '"$RUNNER_TEMP/clap-validator.exe" validate templates/gain/out/host/gain.dll'
