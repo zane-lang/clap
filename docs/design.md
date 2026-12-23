@@ -394,7 +394,7 @@ The `clap` repository's test package plays a host. It declares a fake app type w
 - show the fake app a value that it rounds, and hold its knob still while the host automates the parameter, and check that neither counts as an edit (§7.2);
 - save and load state, and check that the values survive the round trip.
 
-The checks of the parameters run frames without a window. The checks of the window run on Linux: the fake host opens an X11 window, embeds the GUI through CLAP's `gui` extension and fires the timer. It sends the view clicks, reads the pixels that its window shows, resizes, scales, hides, closes and reopens the GUI, and opens the windows of two instances at once. They need an X11 display, which may be Xvfb, and a Vulkan driver, which may be Mesa's software driver.
+The checks of the parameters run frames without a window. The checks of the window run on Linux and Windows: the fake host opens an X11 or a Win32 window, embeds the GUI through CLAP's `gui` extension and fires the timer. It sends the view clicks, reads the pixels that its window shows, resizes, scales, hides, closes and reopens the GUI, and opens the windows of two instances at once. On Linux they need an X11 display, which may be Xvfb, and a Vulkan driver, which may be Mesa's software driver. On Windows they need a desktop session and the graphics driver that Windows brings.
 
 A gain plugin in the repository's `bin/` serves as an example, and CI runs it through [clap-validator](https://github.com/free-audio/clap-validator).
 
