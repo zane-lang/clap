@@ -408,4 +408,4 @@ clap relies on these language features:
 | Lists of C-compatible structs crossing as `zane_span` | Blocks, events, saved bytes and descriptor strings | [`ffi.md`](https://github.com/zane-lang/spec/blob/main/spec/ffi.md) §3.3, §3.4 |
 | Test packages with `export` lines | The fake host | [`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §7.2 |
 
-The compiler implements all of them as of v0.66.
+The compiler implements all of them as of v0.67.
