@@ -87,7 +87,7 @@ int64_t host_changes(fake_host *host);
 int64_t host_rescans(fake_host *host);
 int64_t host_flush_requests(fake_host *host);
 
-/* Runs one frame of the plugin's app at this size, without a window. */
+/* Runs one frame of the main widget at this size, without a window. */
 void host_frame(fake_host *host, int64_t width, int64_t height);
 
 /* The GUI. Sizes are the host's pixels, which are physical. */

@@ -83,7 +83,7 @@ static clap_param_info_t parameter(const zane_clap_parameter_facts *facts) {
   return info;
 }
 
-/* Reads the facts from the app type. Returns false when no memory is left. */
+/* Reads the facts from the plugin type. Returns false when no memory is left. */
 static bool acquire(void) {
   factory = zane_clap_factory_create();
   zane_clap_facts facts = zane_clap_factory_info(factory);

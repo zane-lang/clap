@@ -222,7 +222,6 @@ Drawn draw(this Spectrum[S DisplayStyle], size Size, input Input) mut {
 		this._levels = List(columns, ~Float(200));
 	}
 	levels List[Float] = signal$spectrum(this.samples);
-	falling Bool = Bool(false);
 	loop(columns) {
 		(i);
 		fallen Float = this._levels[i] - this.fall * input:delta();
@@ -230,10 +229,6 @@ Drawn draw(this Spectrum[S DisplayStyle], size Size, input Input) mut {
 		next Float = this.scale:value(Float(i) / Float(columns - 1));
 		level Float = _levelAt(levels, this.rate, here, next);
 		this._levels[i] = math$max(fallen, level);
-		falling = falling or level < this._levels[i] and this.low < this._levels[i];
-	}
-	if(falling) {
-		d!animate();
 	}
 	line List[Point] = List(Point);
 	loop(columns) {

@@ -24,7 +24,7 @@ Unit?@primitives$String main(console @capabilities$Console, host Host) {
 	session!playedNotes();
 	session!readings();
 	session!savedState();
-	session!appData();
+	session!mainData();
 	session!window();
 	return session:finish() ? message {
 		abort message;
@@ -33,16 +33,16 @@ Unit?@primitives$String main(console @capabilities$Console, host Host) {
 
 Unit descriptor(this Session) mut {
 	d clap[Fake]$Descriptor();
-	this!check(d.id == "org.example.fake", "the id is the app type's");
-	this!check(d.name == "Fäke", "the name is the app type's");
-	this!check(d.vendor == "Example", "the vendor is the app type's");
-	this!check(d.url == "https://example.org", "the URL is the app type's");
-	this!check(d.version == "1.2.3", "the version is the app type's");
-	this!check(d.description == "A plugin for tests", "the description is the app type's");
+	this!check(d.id == "org.example.fake", "the id is the plugin type's");
+	this!check(d.name == "Fäke", "the name is the plugin type's");
+	this!check(d.vendor == "Example", "the vendor is the plugin type's");
+	this!check(d.url == "https://example.org", "the URL is the plugin type's");
+	this!check(d.version == "1.2.3", "the version is the plugin type's");
+	this!check(d.description == "A plugin for tests", "the description is the plugin type's");
 	this!check(d.features:size() == 2 and d.features[1] == "audio-effect" and d.features[2] == "stereo", "the features keep their order");
-	this!check(d.inputs == 2 and d.outputs == 2, "the channel counts are the app type's");
+	this!check(d.inputs == 2 and d.outputs == 2, "the channel counts are the plugin type's");
 	this!check(d.notes, "the plugin takes notes");
-	this!check(d.width.value == Float(320) and d.height.value == Float(200), "the window's size is the app type's");
+	this!check(d.width.value == Float(320) and d.height.value == Float(200), "the window's size is the plugin type's");
 	this!check(d.resizable, "the window is resizable");
 	return Unit();
 }

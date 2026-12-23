@@ -122,7 +122,7 @@ Unit instance(this Session) mut {
 	this!check(Bool(this._host!_open()), "the host opens the file after it closed it");
 	this!check(~Bool(this._host!_create(@primitives$String("org.example.other"))), "the factory makes no plugin of another id");
 	this!check(Bool(this._host!_create(@primitives$String("org.example.fake"))), "the factory makes the plugin");
-	this!check(Int(this._host!_portChannels(input)) == 2 and Int(this._host!_portChannels(output)) == 2, "each audio port has the app type's channels");
+	this!check(Int(this._host!_portChannels(input)) == 2 and Int(this._host!_portChannels(output)) == 2, "each audio port has the plugin type's channels");
 	this!check(String(this._host!_portType(input)) == "stereo", "a port of two channels is stereo");
 	this!check(Int(this._host!_notePorts(input)) == 1 and Int(this._host!_notePorts(output)) == 0, "the plugin takes notes and sends none");
 	this._host!_destroy();

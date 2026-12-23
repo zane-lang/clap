@@ -87,9 +87,11 @@ Drawn draw(this Meter[S MeterStyle], size Size, input Input) mut {
 		}
 		peak Float = this._peaks[i];
 		if(this.low < peak) {
-			// The mark waits or falls until it meets the level.
-			if(level < peak) {
-				d!animate();
+			// The mark's edges lie on whole pixels, so several frames of its
+			// fall may show the same picture. While the mark waits, the picture
+			// rests.
+			if(level < peak and this.hold < this._ages[i]) {
+				d!wake(Float(1) / Float(60));
 			}
 			top Float = _between(peak, this.low, this.high);
 			mark Rect = this:_barAt(field, length, x, wide, top, top);

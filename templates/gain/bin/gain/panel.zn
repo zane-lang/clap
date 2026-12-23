@@ -1,0 +1,71 @@
+package gain;
+
+import std.core$;
+import tessera.gui;
+import clap.clapinfo;
+import clap.widgets;
+
+/// The main widget of the plugin, which clap shows in the host's window: the
+/// knob, which holds the value the user sees, and the meter. It is a widget like
+/// any other, so another widget may hold it too.
+type Panel = struct {
+	_knob widgets$Knob[widgets$AudioStyle];
+	_meter widgets$Meter[widgets$AudioStyle];
+}
+
+Panel() => init{ _knob = widgets$Knob(Params():value(1)); _meter = widgets$Meter(Gain.outputs); }
+
+alias Panel.Params = Params;
+
+/// The width of the meter, with the space around it.
+_side gui$Px(Float(38));
+
+/// Takes the space that a parent offers when another widget holds the panel. clap
+/// calls `draw` alone, with the window's size.
+gui$Size size(this Panel, c gui$Constraints) => c:gui$fill();
+
+gui$Drawn draw(this Panel, size gui$Size, input gui$Input) mut {
+	left gui$Rect = gui$Rect(0, 0, size.width - _side, size.height);
+	right gui$Rect = gui$Rect(size.width - _side, 0, _side, size.height):gui$inset(8);
+	d gui$Drawn();
+	d!gui$add(left, this._knob!widgets$draw(left:gui$size(), input:gui$inside(left)));
+	d!gui$add(right, this._meter!widgets$draw(right:gui$size(), input:gui$inside(right)));
+	return d;
+}
+
+Params params(this Panel) => Params(this._knob.value);
+
+/// The knob keeps the user's value while the user drags it.
+Unit show(this Panel, shown Params) mut {
+	if(~this._knob:widgets$dragging()) {
+		this._knob.value = shown:value(1);
+	}
+	return Unit();
+}
+
+/// The user holds the parameter 1 while the user drags the knob.
+List[Int] held(this Panel) {
+	if(this._knob:widgets$dragging()) {
+		return List([Int(1)]);
+	}
+	return List(Int);
+}
+
+/// The project saves the parameter alone.
+List[U8] data(this Panel) => List(U8);
+Unit restore(this Panel, data List[U8]) mut => Unit();
+
+List[clapinfo$Note] playing(this Panel) => List(clapinfo$Note);
+
+/// The readings are the two levels in decibels that `Dsp.readings` returns.
+Unit hear(this Panel, readings List[F32]) mut {
+	loop(this._meter.levels:size()) {
+		(i);
+		level Float = ~Float(200);
+		if(~(readings:size() < i)) {
+			level = Float(readings[i]);
+		}
+		this._meter.levels[i] = level;
+	}
+	return Unit();
+}

@@ -115,7 +115,7 @@ Unit window(this Session) mut {
 
 	// The size.
 	this!check(this!_resizes(200, 100) and this!_measures(200, 100) and ~this!_resizes(0, 100), "the host resizes the window");
-	this!check(this!_shows(145, white) and this!_shows(155, blue) and this!_shows(205, magenta) and this!_covers(200, 100), "the app draws at the new size");
+	this!check(this!_shows(145, white) and this!_shows(155, blue) and this!_shows(205, magenta) and this!_covers(200, 100), "the main widget draws at the new size");
 	this!check(this!_scales(1.5) and this!_measures(300, 150) and this!_shows(220, white) and this!_shows(230, blue) and this!_covers(300, 150), "a scaled window keeps its logical size");
 
 	// Hidden and shown.

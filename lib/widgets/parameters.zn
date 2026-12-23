@@ -208,7 +208,7 @@ Unit set(this ParamList[S ParamStyle], id Int, value Float) mut {
 Bool _holds(this ParamList[S ParamStyle], row Int) => this._rows[row].slider:dragging() or this._rows[row].box:dragging();
 
 /// The IDs of the parameters whose controls the user holds, as clap's
-/// `AppKind.held` returns them.
+/// `MainKind.held` returns them.
 List[Int] held(this ParamList[S ParamStyle]) {
 	ids List[Int] = List(Int);
 	loop(this.parameters:size()) {

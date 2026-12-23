@@ -202,8 +202,8 @@ Unit savedState(this Session) mut {
 /// Whether the last block or flush sent these events.
 Bool _tells(this Session, events String) mut => String(this._host!_told()) == events;
 
-/// A frame in which the app's height is `height`, by which the tests act as the
-/// user.
+/// A frame in which the main widget's height is `height`, by which the tests
+/// act as the user.
 Unit _act(this Session, height Int) mut {
 	this._host!_frame(@primitives$I64(Int(1)), @primitives$I64(height));
 	return Unit();
@@ -277,7 +277,7 @@ Unit playedNotes(this Session) mut {
 	return Unit();
 }
 
-/// Hands the app the DSP's readings.
+/// Hands the main widget the DSP's readings.
 Unit readings(this Session) mut {
 	this!_begin();
 	this!_act(5);
@@ -286,7 +286,7 @@ Unit readings(this Session) mut {
 	this!_act(4);
 	this!check(this!_process(4), "the DSP plays a note");
 	this!_act(5);
-	this!check(this!_value(7) == 1002.5, "the app reads the DSP's number of the last block");
+	this!check(this!_value(7) == 1002.5, "the main widget reads the DSP's number of the last block");
 	this._host!_deactivate();
 	this!_act(5);
 	this!check(this!_value(7) == Float(~1), "the readings end with the audio");
@@ -295,7 +295,7 @@ Unit readings(this Session) mut {
 }
 
 /// Changes, saves and loads the shape, which is no parameter.
-Unit appData(this Session) mut {
+Unit mainData(this Session) mut {
 	this!_begin();
 	changes Int = Int(this._host!_changes());
 	this!_idle();
@@ -313,7 +313,7 @@ Unit appData(this Session) mut {
 	changes = Int(this._host!_changes());
 	this!check(Bool(this._host!_load()) and this!_process(4) and this!_holds(0, 0.5, 16.0), "the DSP receives the loaded data before the next frame");
 	this!_idle();
-	this!check(Int(this._host!_changes()) == changes and this!_process(4) and this!_holds(0, 0.5, 16.0), "the app keeps the loaded data, which is no change");
+	this!check(Int(this._host!_changes()) == changes and this!_process(4) and this!_holds(0, 0.5, 16.0), "the main widget keeps the loaded data, which is no change");
 	this._host!_deactivate();
 	this!_end();
 	this!_begin();
