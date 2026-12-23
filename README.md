@@ -1,6 +1,6 @@
 # clap
 
-clap lets a [Zane](https://github.com/zane-lang) project build a [CLAP](https://github.com/free-audio/clap) audio plugin. A plugin author writes an app type, a DSP type and a parameter type, and declares the plugin's facts as associated members of the app type. A plugin package then names the app type in one `export` line:
+clap lets a [Zane](https://github.com/zane-lang) project build a [CLAP](https://github.com/free-audio/clap) audio plugin. A plugin author writes the plugin's main widget, which is its GUI, a DSP type and a parameter type. A plugin type names them and declares the plugin's facts as associated members. A plugin package then names the plugin type in one `export` line:
 
 ```zane
 package synthclap;
@@ -16,14 +16,14 @@ The repository holds four library packages:
 
 | Package | Contents |
 | --- | --- |
-| `clap` | The parameterized package `clap[App AppKind]`: `AppKind`, `DspKind` and `ParamsKind`, which the plugin's types satisfy, `Descriptor`, which reads the facts that the app type declares, and the C code that implements CLAP |
+| `clap` | The parameterized package `clap[Plugin PluginKind]`: `PluginKind`, `MainKind`, `DspKind` and `ParamsKind`, which the plugin's types satisfy, `Descriptor`, which reads the facts that the plugin type declares, and the C code that implements CLAP |
 | `clapinfo` | `clapinfo$Parameter`, the facts of one parameter, which the plugin's package lists and `clap` reads, `clapinfo$Note`, a note that the user plays in the plugin's window, and `bytesOf` and `numbersOf`, which write and read the numbers that a plugin saves besides its parameters |
 | `widgets` | GUI controls for audio plugins, such as knobs, faders, meters and a piano roll; it does not import `clap`, so a desktop program can use them too |
 | `signal` | Levels, loudness, spectra, pitch and filters, which a DSP computes for the displays in `widgets` |
 
 [`docs/design.md`](docs/design.md) records the design, the decisions behind it and the order of implementation. A host lists a plugin built with clap, processes audio through it, sends it notes and automation, shows and sets its parameters, saves and loads its state, and embeds its GUI in a window. Hosts embed the GUI on Windows, and through X11 on Linux. Nobody has tried it on macOS yet.
 
-The app is the same type that [tessera](https://github.com/zane-lang/tessera)'s desktop runner opens in a window. Its `frame` method returns a `gui$Drawn`, and clap draws that list in the host's window, so one app runs both as a desktop program and as a plugin.
+The main widget is an ordinary [tessera](https://github.com/zane-lang/tessera) widget with a few more methods, which connect its controls to the host and the DSP. clap draws it in the host's window, tessera's desktop runner opens it in a window of its own, and another widget may hold it in a field.
 
 ## Widgets
 
@@ -51,6 +51,8 @@ cd gain
 If `zane` does not know the command `new`, `zane self update` installs a version that has it. If the compiler is not installed, `zane new` prints the command that installs it.
 
 The project pins clap, and the versions of std and tessera that clap works with. No release of the three publishes prebuilt objects, so `zane` compiles them from source. `zane new` names the template's package `gain`, which is in `bin/gain/`, after the new directory, or after `--name`.
+
+The template's `plugin.zn` holds the plugin type `Gain`, `panel.zn` the main widget `Panel`, `dsp.zn` the DSP and `params.zn` the parameter.
 
 Give the plugin its own `Gain.id` in `plugin.zn`, which must differ from the id of every other plugin. On Linux, install the X11 development files, which the plugin links:
 

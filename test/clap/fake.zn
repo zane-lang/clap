@@ -4,16 +4,16 @@ import std.core$;
 import tessera.gui;
 import clapinfo;
 
-/// The fake plugin the tests run: a gain with a second, stepped parameter.
+/// The main widget of the fake plugin: a gain with a second, stepped parameter.
 /// The tests act as the user through the window's size: at a height of 1 the
 /// user turns the gain's knob to a hundredth of the width, at 2 the user takes
 /// hold of the knob, and at 3 the user lets go. At 4 the user plays a note, and
-/// at 5 the app sets the gain to the DSP's reading. At 6 the user sets the shape, a
+/// at 5 the widget sets the gain to the DSP's reading. At 6 the user sets the shape, a
 /// number that is no parameter, to the width. A press below 150 sets the shape to
 /// its place, and any other press sets the gain to its
-/// place across the window, which the app paints white up to the gain and blue
+/// place across the window, which the widget paints white up to the gain and blue
 /// beyond it.
-type Fake = struct {
+type Panel = struct {
 	_values Values;
 	_held Bool;
 	_playing List[clapinfo$Note];
@@ -21,10 +21,15 @@ type Fake = struct {
 	_shape Float;
 }
 
-Fake() => init{ _values = Values(); _held = Bool(false); _playing = List(clapinfo$Note); _reading = Float(~1); _shape = Float(0); }
+Panel() => init{ _values = Values(); _held = Bool(false); _playing = List(clapinfo$Note); _reading = Float(~1); _shape = Float(0); }
 
+alias Panel.Params = Values;
+
+/// The fake plugin that the tests run.
+type Fake = struct {}
+
+alias Fake.Main = Panel;
 alias Fake.Dsp = Gain;
-alias Fake.Params = Values;
 
 Fake.id String("org.example.fake");
 Fake.name String("Fäke");
@@ -40,7 +45,10 @@ Fake.width gui$Px(320);
 Fake.height gui$Px(200);
 Fake.resizable Bool(true);
 
-gui$Drawn frame(this Fake, input gui$Input, size gui$Size) mut {
+/// clap never calls `size`, which a parent of the widget calls.
+gui$Size size(this Panel, c gui$Constraints) => c:gui$fill();
+
+gui$Drawn draw(this Panel, size gui$Size, input gui$Input) mut {
 	if(size.height.value == Float(1)) {
 		this._values.gain = size.width.value / 100.0;
 	}
@@ -73,7 +81,7 @@ gui$Drawn frame(this Fake, input gui$Input, size gui$Size) mut {
 	return drawn;
 }
 
-Unit _follow(this Fake, event gui$Event, size gui$Size) mut => match (event) {
+Unit _follow(this Panel, event gui$Event, size gui$Size) mut => match (event) {
 	click press {
 		if(Float(150) < click.at.y.value) {
 			this._shape = click.at.x.value;
@@ -90,19 +98,19 @@ Unit _follow(this Fake, event gui$Event, size gui$Size) mut => match (event) {
 	[motion, wheel, key, text, paste, modifiers, drop, picked] => Unit();
 }
 
-Values params(this Fake) => this._values;
+Values params(this Panel) => this._values;
 
-List[Int] held(this Fake) {
+List[Int] held(this Panel) {
 	if(this._held) {
 		return List([Int(7)]);
 	}
 	return List(Int);
 }
 
-List[U8] data(this Fake) => clapinfo$bytesOf(List([this._shape]));
+List[U8] data(this Panel) => clapinfo$bytesOf(List([this._shape]));
 
 /// Reads the shape that `data` wrote, or takes 0.
-Unit restore(this Fake, data List[U8]) mut {
+Unit restore(this Panel, data List[U8]) mut {
 	numbers List[Float] = clapinfo$numbersOf(data);
 	this._shape = Float(0);
 	if(numbers:size() == 1) {
@@ -111,9 +119,9 @@ Unit restore(this Fake, data List[U8]) mut {
 	return Unit();
 }
 
-List[clapinfo$Note] playing(this Fake) => this._playing;
+List[clapinfo$Note] playing(this Panel) => this._playing;
 
-Unit hear(this Fake, readings List[F32]) mut {
+Unit hear(this Panel, readings List[F32]) mut {
 	this._reading = Float(~1);
 	if(readings:size() == 1) {
 		this._reading = Float(readings[1]);
@@ -123,7 +131,7 @@ Unit hear(this Fake, readings List[F32]) mut {
 
 /// The gain's knob has a stop at each quarter, so it shows the nearest stop. It
 /// ignores the shown value while the user holds it.
-Unit show(this Fake, shown Values) mut {
+Unit show(this Panel, shown Values) mut {
 	if(this._held) {
 		return Unit();
 	}
@@ -179,7 +187,7 @@ Unit set(this Values, id Int, value Float) mut {
 List[U8] save(this Values) => (String(this.gain) + " " + String(this.mode)):bytes();
 
 /// Multiplies the input by the gain, and adds a number that each note call
-/// sets and the app's shape, so the samples show which calls came before them. A
+/// sets and the main widget's shape, so the samples show which calls came before them. A
 /// note that ends while key 3 sounds adds a quarter more.
 type Gain = #struct {
 	_values Values;

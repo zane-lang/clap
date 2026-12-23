@@ -1,4 +1,4 @@
-package clap[App AppKind];
+package clap[Plugin PluginKind];
 
 import std.core$;
 import clapinfo;
@@ -45,7 +45,7 @@ type _Text = struct {
 
 _Text(text String) => init{ bytes = text:bytes(); }
 
-Factory() => init{ _facts = _Facts(Descriptor(), App.Params.list); }
+Factory() => init{ _facts = _Facts(Descriptor(), Plugin.Main.Params.list); }
 
 _Facts(d Descriptor, parameters List[clapinfo$Parameter]) {
 	features List[_Text] = List(_Text);

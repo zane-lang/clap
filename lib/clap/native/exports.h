@@ -79,7 +79,7 @@ double zane_clap_value(const void *instance, int64_t id);
    zane_clap_report of each parameter that the user edited, took hold of or
    let go of and that no call reported before. */
 zane_clap_list zane_clap_flush_inactive(void *instance, zane_clap_list events);
-/* `_Saved`: the parameter values and the app's data, both lists of `uint8_t`. */
+/* `_Saved`: the parameter values and the main widget's data, both lists of `uint8_t`. */
 typedef struct {
   zane_clap_list params, data;
 } zane_clap_saved;
@@ -88,13 +88,13 @@ typedef struct {
 zane_clap_saved zane_clap_save(void *instance);
 void zane_clap_load(void *instance, zane_clap_list params, zane_clap_list data);
 
-/* `_Change`: whether the host has an edit to learn of, and whether the app's data
+/* `_Change`: whether the host has an edit to learn of, and whether the main widget's data
    changed. */
 typedef struct {
   int64_t edited, unsaved;
 } zane_clap_change;
 
-/* The app's window. Sizes are logical pixels. `zane_clap_gui_open` embeds it
+/* The main widget's window. Sizes are logical pixels. `zane_clap_gui_open` embeds it
    in the host's native window `parent` and returns an empty text, or why it
    could not. */
 zane_clap_text zane_clap_gui_open(void *instance, int64_t parent, double width, double height);
@@ -115,7 +115,7 @@ typedef struct {
   zane_clap_text failure;
 } zane_clap_frame_result;
 
-/* Runs one frame of the app at `time` nanoseconds. */
+/* Runs one frame of the main widget at `time` nanoseconds. */
 zane_clap_frame_result zane_clap_frame(void *instance, int64_t time);
 
 #endif

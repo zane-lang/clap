@@ -21,8 +21,8 @@ String keyName(key Int) {
 }
 
 /// Piano keys that the user plays with the mouse. A press lower on a key is
-/// louder, and a drag slides over the keys. An app returns `notes` from clap's
-/// `AppKind.playing`, and sets `lit` to the keys that sound in the DSP.
+/// louder, and a drag slides over the keys. A main widget returns `notes` from clap's
+/// `MainKind.playing`, and sets `lit` to the keys that sound in the DSP.
 type Keyboard[S KeyStyle] = struct {
 	// The lowest key, which is a white one, and the number of keys.
 	first Int;

@@ -1,4 +1,4 @@
-/* The state extension: the host saves and loads the parameter values and the app's
+/* The state extension: the host saves and loads the parameter values and the main widget's
    data. A saved state holds the 8 bytes of `MARK`, the size of the parameters and
    the size of the data in 8 bytes each, with the lowest byte first, then the
    parameters and then the data. */

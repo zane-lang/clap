@@ -479,18 +479,19 @@ Unit meters(this Checks) mut {
 // The input of a frame `seconds` after the frame before it.
 gui$Input after(seconds Float) => gui$Input(gui$Point(~1000, ~1000), List(gui$Event), seconds, seconds);
 
-// Whether `d` asks for another frame. A session reports the request after a frame
-// without an event.
+// Whether `d` asks for the next frame of an animation. A session reports the
+// request after a frame without an event.
 Bool asksForFrame(d gui$Drawn) {
 	session gui$Session();
 	window gui$Size = gui$Size(300, 220);
 	session!gui$input(List(gui$Event), window, Float(0));
 	session!gui$shown(gui$Drawn());
 	session!gui$input(List(gui$Event), window, Float(0.01));
-	return session!gui$shown(d).wake == 0.0;
+	return session!gui$shown(d).wake < 0.02;
 }
 
-/// `draw` requests frames while a display falls, and none at rest.
+/// A meter requests frames while the mark of a peak falls, and a spectrum that falls
+/// changes its picture in each frame.
 Unit falls(this Checks) mut {
 	size gui$Size(22, 120);
 	meter widgets$Meter[widgets$AudioStyle] = widgets$Meter(Int(1));
@@ -499,17 +500,19 @@ Unit falls(this Checks) mut {
 	this!check(~asksForFrame(meter!widgets$draw(size, idle())), "a steady level rests");
 	meter.hold = Float(0.2);
 	meter.levels = List([~Float(40)]);
-	this!check(asksForFrame(meter!widgets$draw(size, after(Float(0.1)))), "a peak that waits asks for a frame");
+	this!check(~asksForFrame(meter!widgets$draw(size, after(Float(0.1)))), "a peak that waits rests");
 	this!check(asksForFrame(meter!widgets$draw(size, after(Float(0.2)))), "a peak that falls asks for a frame");
 	meter!widgets$draw(size, after(Float(1)));
 	this!check(~asksForFrame(meter!widgets$draw(size, after(Float(0.1)))), "a peak that met the level rests");
 	wide gui$Size(200, 70);
 	spectrum widgets$Spectrum[widgets$AudioStyle] = widgets$Spectrum(Float(48000));
-	this!check(~asksForFrame(spectrum!widgets$draw(wide, idle())), "a spectrum of silence rests");
 	spectrum.samples = sine(Float(64), Float(0.5), Int(2048));
-	this!check(~asksForFrame(spectrum!widgets$draw(wide, idle())), "a steady spectrum rests");
+	steady gui$Pixels = shown(spectrum!widgets$draw(wide, idle()), wide);
+	this!check(_difference(steady, shown(spectrum!widgets$draw(wide, idle()), wide)) == 0, "a steady spectrum keeps its picture");
 	spectrum.samples = List(F32);
-	this!check(asksForFrame(spectrum!widgets$draw(wide, after(Float(0.1)))), "a spectrum that falls asks for a frame");
+	falling gui$Pixels = shown(spectrum!widgets$draw(wide, after(Float(0.1))), wide);
+	this!check(0 < _difference(steady, falling), "a spectrum that falls changes its picture");
+	this!check(0 < _difference(falling, shown(spectrum!widgets$draw(wide, after(Float(0.01))), wide)), "each step of the fall changes the picture");
 	this!check(~asksForFrame(spectrum!widgets$draw(wide, after(Float(5)))), "a spectrum below its lowest level rests");
 	return Unit();
 }

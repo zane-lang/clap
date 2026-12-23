@@ -84,7 +84,7 @@ void zane_clap_fill(char *out, size_t capacity, zane_clap_text text);
 /* Hands the host an error message for its log. */
 void zane_clap_log(zane_clap_plugin *state, zane_clap_text message);
 
-/* Runs one frame of the app and draws it into the window, if one is open. */
+/* Runs one frame of the main widget and draws it into the window, if one is open. */
 void zane_clap_plugin_frame(const clap_plugin_t *plugin);
 
 /* Closes the GUI, if the host made one. */

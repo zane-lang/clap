@@ -2,23 +2,16 @@ package gain;
 
 import std.core$;
 import tessera.gui;
-import clap.clapinfo;
-import clap.widgets;
 
 /// An example plugin: a knob that sets the volume of a stereo signal, and a meter
 /// that shows the level of both channels.
 export clap.clap[Gain];
 
-/// The app: the knob, which holds the value the user sees, and the meter.
-type Gain = struct {
-	_knob widgets$Knob[widgets$AudioStyle];
-	_meter widgets$Meter[widgets$AudioStyle];
-}
+/// The plugin, which names its parts and holds the facts that a host reads.
+type Gain = struct {}
 
-Gain() => init{ _knob = widgets$Knob(Params():value(1)); _meter = widgets$Meter(Gain.outputs); }
-
+alias Gain.Main = Panel;
 alias Gain.Dsp = Dsp;
-alias Gain.Params = Params;
 
 Gain.id String("org.zane-lang.gain");
 Gain.name String("Gain");
@@ -33,52 +26,3 @@ Gain.notes Bool(false);
 Gain.width gui$Px(160);
 Gain.height gui$Px(120);
 Gain.resizable Bool(true);
-
-/// The width of the meter, with the space around it.
-_side gui$Px(Float(38));
-
-gui$Drawn frame(this Gain, input gui$Input, size gui$Size) mut {
-	left gui$Rect = gui$Rect(0, 0, size.width - _side, size.height);
-	right gui$Rect = gui$Rect(size.width - _side, 0, _side, size.height):gui$inset(8);
-	d gui$Drawn();
-	d!gui$add(left, this._knob!widgets$draw(left:gui$size(), input:gui$inside(left)));
-	d!gui$add(right, this._meter!widgets$draw(right:gui$size(), input:gui$inside(right)));
-	return d;
-}
-
-Params params(this Gain) => Params(this._knob.value);
-
-/// The knob keeps the user's value while the user drags it.
-Unit show(this Gain, shown Params) mut {
-	if(~this._knob:widgets$dragging()) {
-		this._knob.value = shown:value(1);
-	}
-	return Unit();
-}
-
-/// The user holds the parameter 1 while the user drags the knob.
-List[Int] held(this Gain) {
-	if(this._knob:widgets$dragging()) {
-		return List([Int(1)]);
-	}
-	return List(Int);
-}
-
-/// The project saves the parameter alone.
-List[U8] data(this Gain) => List(U8);
-Unit restore(this Gain, data List[U8]) mut => Unit();
-
-List[clapinfo$Note] playing(this Gain) => List(clapinfo$Note);
-
-/// The readings are the two levels in decibels that `Dsp.readings` returns.
-Unit hear(this Gain, readings List[F32]) mut {
-	loop(this._meter.levels:size()) {
-		(i);
-		level Float = ~Float(200);
-		if(~(readings:size() < i)) {
-			level = Float(readings[i]);
-		}
-		this._meter.levels[i] = level;
-	}
-	return Unit();
-}

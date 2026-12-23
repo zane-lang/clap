@@ -1,4 +1,4 @@
-package clap[App AppKind];
+package clap[Plugin PluginKind];
 
 import std.core$;
 import clapinfo;
@@ -7,11 +7,11 @@ import clapinfo;
 /// into (design §5). The host's activation makes one, and its deactivation
 /// ends it.
 type Audio = #struct {
-	_dsp App.Dsp;
+	_dsp Plugin.Dsp;
 	_rate Float;
 	_maxFrames Int;
 	_shown _Shown;
-	// The app's data that the DSP received last.
+	// The main widget's data that the DSP received last.
 	_data _Data;
 	// The DSP's readings after the last block, which main-thread calls read.
 	_readings List[F32];
@@ -23,23 +23,23 @@ type Audio = #struct {
 // The values the DSP uses, which main-thread calls read, and the revision of
 // the main thread's request that the DSP has followed.
 type _Shown = struct {
-	values App.Params;
+	values Plugin.Main.Params;
 	revision Int;
 }
 
-/// Makes the DSP, hands it the app's data and sets each parameter to its value in
+/// Makes the DSP, hands it the main widget's data and sets each parameter to its value in
 /// `request`. The first block reports the edits not reported before.
 Audio(rate Float, maxFrames Int, request _Request, data _Data) {
-	dsp ^App.Dsp = App.Dsp(rate, maxFrames);
+	dsp ^Plugin.Dsp = Plugin.Dsp(rate, maxFrames);
 	dsp!receive(data.bytes);
-	in(App.Params.list) {
+	in(Plugin.Main.Params.list) {
 		(parameter);
 		dsp!automate(parameter.id, request.values:value(parameter.id));
 	}
 	return init{ _dsp = dsp; _rate = rate; _maxFrames = maxFrames; _shown = _Shown(request.values, request.reported); _data = data; _readings = List(F32); _silent = request.revision; }
 }
 
-_Shown(values App.Params, revision Int) => init{ values; revision; }
+_Shown(values Plugin.Main.Params, revision Int) => init{ values; revision; }
 
 // A note or a parameter value from the host. The C `struct` in
 // `native/exports.h` has the same fields.
@@ -80,11 +80,11 @@ Unit _handle(this Audio, event _Event) mut {
 // Renders the `length` frames after the first `start` of a block of `total`
 // frames. `input` holds the whole block's samples.
 List[F32] _render(this Audio, input List[F32], total Int, start Int, length Int) mut {
-	wanted Int = length * App.outputs;
+	wanted Int = length * Plugin.outputs;
 	samples List[F32] = input;
 	if(length < total) {
 		samples = List(F32);
-		loop(App.inputs) {
+		loop(Plugin.inputs) {
 			(channel);
 			samples!appendRange(input, (channel - 1) * total + start + 1, length);
 		}
@@ -112,10 +112,10 @@ Int _min(left Int, right Int) {
 List[_Report] _follow(this Audio, request _Request) mut {
 	reports List[_Report] = request:_edited(this._shown.revision);
 	loaded Bool = this._shown.revision < request.loaded;
-	loop(App.Params.list:size()) {
+	loop(Plugin.Main.Params.list:size()) {
 		(i);
 		if(loaded or this._shown.revision < request.edits[i]) {
-			id Int = App.Params.list[i].id;
+			id Int = Plugin.Main.Params.list[i].id;
 			this._dsp!automate(id, request.values:value(id));
 		}
 	}
@@ -135,7 +135,7 @@ List[F32] _process(this Audio, total Int, input List[F32], events List[_Event]) 
 	if(0 < total and events:size() == 0) {
 		return this!_render(input, total, 0, total);
 	}
-	output List[F32] = List(total * App.outputs, F32(0.0));
+	output List[F32] = List(total * Plugin.outputs, F32(0.0));
 	start Int(0);
 	loop(events:size() + 1) {
 		(i);
@@ -146,7 +146,7 @@ List[F32] _process(this Audio, total Int, input List[F32], events List[_Event]) 
 		if(start < end) {
 			length Int = end - start;
 			part List[F32] = this!_render(input, total, start, length);
-			loop(App.outputs) {
+			loop(Plugin.outputs) {
 				(channel);
 				output!copyRange((channel - 1) * total + start + 1, part, (channel - 1) * length + 1, length);
 			}
@@ -199,7 +199,7 @@ process _Block(this Audio, instance Instance, frames @primitives$I64, input List
 		reports = this!_catchUp(instance._request, instance._data);
 	}
 	samples List[F32] = this!_process(Int(frames), input, events);
-	in(App.Params.list) {
+	in(Plugin.Main.Params.list) {
 		(parameter);
 		this._shown.values!set(parameter.id, this._dsp:value(parameter.id));
 	}
@@ -209,9 +209,9 @@ process _Block(this Audio, instance Instance, frames @primitives$I64, input List
 
 // A new DSP takes over the data and the values, and holds no sound from before.
 reset @primitives$Unit(this Audio) mut {
-	dsp ^App.Dsp = App.Dsp(this._rate, this._maxFrames);
+	dsp ^Plugin.Dsp = Plugin.Dsp(this._rate, this._maxFrames);
 	dsp!receive(this._data.bytes);
-	in(App.Params.list) {
+	in(Plugin.Main.Params.list) {
 		(parameter);
 		dsp!automate(parameter.id, this._dsp:value(parameter.id));
 	}
