@@ -5,6 +5,7 @@ import std.math;
 import tessera.gui;
 import clapinfo;
 import signal;
+import tessera.plot;
 import widgets;
 
 // The checks of the controls.
@@ -475,6 +476,58 @@ Unit meters(this Checks) mut {
 	return Unit();
 }
 
+// The input of a frame `seconds` after the frame before it.
+gui$Input after(seconds Float) => gui$Input(gui$Point(~1000, ~1000), List(gui$Event), seconds, seconds);
+
+// Whether `d` asks for another frame. A session reports the request after a frame
+// without an event.
+Bool asksForFrame(d gui$Drawn) {
+	session gui$Session();
+	window gui$Size = gui$Size(300, 220);
+	session!gui$input(List(gui$Event), window, Float(0));
+	session!gui$shown(gui$Drawn());
+	session!gui$input(List(gui$Event), window, Float(0.01));
+	return session!gui$shown(d).wake == 0.0;
+}
+
+/// `draw` requests frames while a display falls, and none at rest.
+Unit falls(this Checks) mut {
+	size gui$Size(22, 120);
+	meter widgets$Meter[widgets$AudioStyle] = widgets$Meter(Int(1));
+	this!check(~asksForFrame(meter!widgets$draw(size, idle())), "a silent meter rests");
+	meter.levels = List([~Float(20)]);
+	this!check(~asksForFrame(meter!widgets$draw(size, idle())), "a steady level rests");
+	meter.hold = Float(0.2);
+	meter.levels = List([~Float(40)]);
+	this!check(asksForFrame(meter!widgets$draw(size, after(Float(0.1)))), "a peak that waits asks for a frame");
+	this!check(asksForFrame(meter!widgets$draw(size, after(Float(0.2)))), "a peak that falls asks for a frame");
+	meter!widgets$draw(size, after(Float(1)));
+	this!check(~asksForFrame(meter!widgets$draw(size, after(Float(0.1)))), "a peak that met the level rests");
+	wide gui$Size(200, 70);
+	spectrum widgets$Spectrum[widgets$AudioStyle] = widgets$Spectrum(Float(48000));
+	this!check(~asksForFrame(spectrum!widgets$draw(wide, idle())), "a spectrum of silence rests");
+	spectrum.samples = sine(Float(64), Float(0.5), Int(2048));
+	this!check(~asksForFrame(spectrum!widgets$draw(wide, idle())), "a steady spectrum rests");
+	spectrum.samples = List(F32);
+	this!check(asksForFrame(spectrum!widgets$draw(wide, after(Float(0.1)))), "a spectrum that falls asks for a frame");
+	this!check(~asksForFrame(spectrum!widgets$draw(wide, after(Float(5)))), "a spectrum below its lowest level rests");
+	return Unit();
+}
+
+/// clap's style draws the plots of tessera too.
+Unit plots(this Checks) mut {
+	size gui$Size(260, 180);
+	shaper plot$Series = plot$Series.samples(List([Float(~1), Float(~0.9), Float(0), Float(0.9), Float(1)]), ~Float(1), Float(1)):plot$filledTo(Float(0));
+	graph plot$Plot[widgets$AudioStyle] = plot$Plot(List([shaper]), widgets$AudioStyle());
+	d gui$Drawn = put(gui$Drawn(), 0, 0, size, graph!plot$draw(size, idle()));
+	cells plot$Series = plot$Series.heatmap(List([Float(0), Float(1), Float(2), Float(3), Float(4), Float(5)]), Int(3));
+	map plot$Plot[widgets$AudioStyle] = plot$Plot(List([cells]), widgets$AudioStyle());
+	d = put(d, 270, 0, size, map!plot$draw(size, idle()));
+	all gui$Size(530, 180);
+	this!golden("plots", shown(framed(d, all), outer(all)));
+	return Unit();
+}
+
 Unit pitches(this Checks) mut {
 	tuner widgets$Tuner[widgets$AudioStyle] = widgets$Tuner();
 	this!check(tuner:widgets$key() == ~1, "silence has no note");
@@ -489,9 +542,6 @@ Unit pitches(this Checks) mut {
 
 Unit scopes(this Checks) mut {
 	wide gui$Size(200, 70);
-	plot widgets$Plot[widgets$AudioStyle] = widgets$Plot(List([Float(~1), Float(~0.9), Float(0), Float(0.9), Float(1)]), ~Float(1), Float(1));
-	plot.filled = Bool(true);
-	d gui$Drawn = put(gui$Drawn(), 0, 0, gui$Size(70, 70), plot!widgets$draw(gui$Size(70, 70), idle()));
 	samples List[F32] = sine(Float(12), Float(0.8), Int(4096));
 	loop(1024) {
 		(i);
@@ -502,11 +552,36 @@ Unit scopes(this Checks) mut {
 	wave.playing = Float(0.9);
 	wave!widgets$draw(wide, clickFrame(gui$Point(20.8, 30), Bool(true)));
 	wave!widgets$draw(wide, dragFrame(gui$Point(20.8, 30), gui$Point(100, 30)));
+	empty widgets$Waveform[widgets$AudioStyle] = widgets$Waveform(List(F32));
+	silent widgets$Waveform[widgets$AudioStyle] = widgets$Waveform(List(F32));
+	silent!widgets$setSamples(List([F32(0.0)]));
+	this!check(~(shown(empty!widgets$draw(wide, idle()), wide):gui$png() == shown(silent!widgets$draw(wide, idle()), wide):gui$png()), "a sound without samples has no line");
+	// 100 samples across 198 columns, whose first half is NaN in one sound and 0 in
+	// the other.
+	broken List[F32] = List(F32);
+	quiet List[F32] = List(F32);
+	loop(100) {
+		(i);
+		hole F32 = F32(0.5);
+		silence F32 = F32(0.5);
+		if(i < 61) {
+			hole = F32(0.0);
+			silence = F32(0.0);
+		}
+		if(i < 51) {
+			hole = F32(0.0) / F32(0.0);
+		}
+		broken!push(hole);
+		quiet!push(silence);
+	}
+	holed widgets$Waveform[widgets$AudioStyle] = widgets$Waveform(broken);
+	whole widgets$Waveform[widgets$AudioStyle] = widgets$Waveform(quiet);
+	this!check(shown(holed!widgets$draw(wide, idle()), wide):gui$png() == shown(whole!widgets$draw(wide, idle()), wide):gui$png(), "samples that are not finite draw as silence, and the others keep their places");
 	this!check(near(wave.start, Float(0.1)) and near(wave.end, Float(0.5)) and wave.changed, "a drag chooses a part of the sound");
-	d = put(d, 80, 0, wide, wave!widgets$draw(wide, clickFrame(gui$Point(100, 30), Bool(false))));
+	d gui$Drawn = put(gui$Drawn(), 0, 0, wide, wave!widgets$draw(wide, clickFrame(gui$Point(100, 30), Bool(false))));
 	scope widgets$Scope[widgets$AudioStyle] = widgets$Scope();
 	scope.samples = sine(Float(4.3), Float(0.7), Int(1024));
-	d = put(d, 290, 0, wide, scope!widgets$draw(wide, idle()));
+	d = put(d, 210, 0, wide, scope!widgets$draw(wide, idle()));
 	spectrum widgets$Spectrum[widgets$AudioStyle] = widgets$Spectrum(Float(48000));
 	spectrum.samples = sine(Float(64), Float(0.5), Int(2048));
 	d = put(d, 0, 80, wide, spectrum!widgets$draw(wide, idle()));

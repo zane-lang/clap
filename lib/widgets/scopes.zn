@@ -3,53 +3,10 @@ package widgets;
 import std.core$;
 import std.math;
 import tessera.gui$;
+import tessera.plot;
 import signal;
 
-// The displays of a signal.
-
-/// The graph of a function, as for a waveshaper. `values` holds its value at
-/// equal distances from the left edge to the right edge.
-type Plot[S DisplayStyle] = struct {
-	values List[Float];
-	low Float;
-	high Float;
-	// Whether `draw` fills the space between the graph and 0.
-	filled Bool;
-	style S;
-}
-
-Plot[S](values List[Float], low Float, high Float, style S DisplayStyle) => init{ values; low; high; filled = Bool(false); style; }
-Plot[AudioStyle](values List[Float], low Float, high Float) => Plot(values, low, high, AudioStyle());
-
-/// 160 by 160 logical pixels, where the constraints allow it.
-Size size(this Plot[S DisplayStyle], c Constraints) => c:fit(Size(160, 160));
-
-Drawn draw(this Plot[S DisplayStyle], size Size, input Input) mut {
-	d Drawn();
-	field Rect = d!_display(this.style, size);
-	loop(3) {
-		(i);
-		x Px = field.x + field.width * (Float(i) / 4.0);
-		y Px = field.y + field.height * (Float(i) / 4.0);
-		d!rect(Rect(x, field.y, 1, field.height), this.style:grid());
-		d!rect(Rect(field.x, y, field.width, 1), this.style:grid());
-	}
-	line List[Point] = List(Point);
-	count Int = this.values:size();
-	loop(count) {
-		(i);
-		part Float = Float(i - 1) / Float(math$max(count - 1, Int(1)));
-		line!push(Point(field.x + field.width * part, this:_heightOf(field, this.values[i])));
-	}
-	if(this.filled) {
-		d!area(line, this:_heightOf(field, Float(0)), this.style:curve(1):fade(Float(0.25)));
-	}
-	d!polyline(line, 1.5, this.style:curve(1));
-	return d;
-}
-
-Px _heightOf(this Plot[S DisplayStyle], field Rect, value Float) =>
-	field.y + field.height * (Float(1) - _clamp((value - this.low) / (this.high - this.low)));
+// The displays of a signal. `tessera.plot` draws the graphs of other data.
 
 /// The shape of a recorded sound. The user may choose a part of it with a drag.
 type Waveform[S DisplayStyle] = struct {
@@ -64,7 +21,7 @@ type Waveform[S DisplayStyle] = struct {
 	end Float;
 	changed Bool;
 	style S;
-	_samples List[F32];
+	_samples List[Float];
 	_drag Draggable;
 	_first Float;
 	// The lowest and the highest sample of each column, for the width and the part
@@ -74,12 +31,14 @@ type Waveform[S DisplayStyle] = struct {
 	_known List[Float];
 }
 
-Waveform[S](samples List[F32], style S DisplayStyle) => init{ from = Float(0); to = Float(1); playing = ~Float(1); selects = Bool(false); start = Float(0); end = Float(0); changed = Bool(false); style; _samples = samples; _drag = Draggable(); _first = Float(0); _lows = List(Float); _highs = List(Float); _known = List(Float); }
+Waveform[S](samples List[F32], style S DisplayStyle) => init{ from = Float(0); to = Float(1); playing = ~Float(1); selects = Bool(false); start = Float(0); end = Float(0); changed = Bool(false); style; _samples = _floats(samples); _drag = Draggable(); _first = Float(0); _lows = List(Float); _highs = List(Float); _known = List(Float); }
 Waveform[AudioStyle](samples List[F32]) => Waveform(samples, AudioStyle());
+
+List[Float] _floats(samples List[F32]) => samples:map(Float(sample F32) => Float(sample));
 
 /// Shows other samples.
 Unit setSamples(this Waveform[S DisplayStyle], samples List[F32]) mut {
-	this._samples = samples;
+	this._samples = _floats(samples);
 	this._known = List(Float);
 	return Unit();
 }
@@ -149,25 +108,17 @@ Unit _measure(this Waveform[S DisplayStyle], columns Int) mut {
 	this._known = view;
 	lows List[Float] = List(Float);
 	highs List[Float] = List(Float);
-	count Int = this._samples:size();
-	loop(columns) {
-		(i);
-		guard(count == 0);
-		start Float = this.from + (this.to - this.from) * Float(i - 1) / Float(columns);
-		stop Float = this.from + (this.to - this.from) * Float(i) / Float(columns);
-		first Int = math$min(Int.truncate(start * Float(count)) + 1, count);
-		// The first sample of the next column too, so the columns join.
-		last Int = math$min(math$max(Int.truncate(stop * Float(count)) + 1, first), count);
-		low Float = Float(this._samples[first]);
-		high Float = low;
-		loop(first, last) {
-			(k);
-			sample Float = Float(this._samples[k]);
-			low = math$min(low, sample);
-			high = math$max(high, sample);
+	if(0 < this._samples:size()) {
+		in(plot$extremes(this._samples, this.from, this.to, columns)) {
+			(part);
+			column plot$Range = part;
+			// A column whose samples are all infinite or NaN draws as silence.
+			if(part:plot$isEmpty()) {
+				column = plot$Range(Float(0), Float(0));
+			}
+			lows!push(column.from);
+			highs!push(column.to);
 		}
-		lows!push(low);
-		highs!push(high);
 	}
 	this._lows = lows;
 	this._highs = highs;
@@ -271,12 +222,18 @@ Drawn draw(this Spectrum[S DisplayStyle], size Size, input Input) mut {
 		this._levels = List(columns, ~Float(200));
 	}
 	levels List[Float] = signal$spectrum(this.samples);
+	falling Bool = Bool(false);
 	loop(columns) {
 		(i);
 		fallen Float = this._levels[i] - this.fall * input:delta();
 		here Float = this.scale:value(Float(i - 1) / Float(columns - 1));
 		next Float = this.scale:value(Float(i) / Float(columns - 1));
-		this._levels[i] = math$max(fallen, _levelAt(levels, this.rate, here, next));
+		level Float = _levelAt(levels, this.rate, here, next);
+		this._levels[i] = math$max(fallen, level);
+		falling = falling or level < this._levels[i] and this.low < this._levels[i];
+	}
+	if(falling) {
+		d!animate();
 	}
 	line List[Point] = List(Point);
 	loop(columns) {
@@ -415,21 +372,11 @@ Drawn draw(this Spectrogram[S DisplayStyle], size Size, input Input) mut {
 			(k);
 			heat Float = column[k];
 			guard(heat < 0.02);
-			d!rect(Rect(x, field.y + field.height - height * Float(k), width, height), _heat(heat));
+			d!rect(Rect(x, field.y + field.height - height * Float(k), width, height), _heat:plot$at(heat));
 		}
 	}
 	return d;
 }
 
 // Black, violet, orange and pale yellow, from cold to hot.
-Color _heat(heat Float) {
-	if(heat < 0.33) {
-		return _blend(Color.rgb(10, 8, 24), Color.rgb(110, 30, 130), heat / 0.33);
-	}
-	if(heat < 0.66) {
-		return _blend(Color.rgb(110, 30, 130), Color.rgb(245, 120, 40), (heat - 0.33) / 0.33);
-	}
-	return _blend(Color.rgb(245, 120, 40), Color.rgb(255, 250, 200), (heat - 0.66) / 0.34);
-}
-
-Color _blend(a Color, b Color, t Float) => Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t, Float(1));
+_heat plot$ColorMap(List([Color.rgb(10, 8, 24), Color.rgb(110, 30, 130), Color.rgb(245, 120, 40), Color.rgb(255, 250, 200)]));
