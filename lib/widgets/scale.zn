@@ -1,0 +1,147 @@
+package widgets;
+
+import std.core$;
+import std.math;
+import tessera.gui$;
+
+type _Curve = enum [ linear, stepped, decibels, frequency ];
+
+_Curve.number Int {
+	linear = 1;
+	stepped = 2;
+	decibels = 3;
+	frequency = 4;
+}
+
+Bool ==(left _Curve, right _Curve) => left.number == right.number;
+
+/// Maps the position of a control, from 0 to 1, to a parameter's value and to
+/// its text. A control holds the position, so every control can drive every
+/// parameter.
+type Scale = struct {
+	low Float;
+	high Float;
+	// The text after the number, such as " ms".
+	unit String;
+	// The digits after the decimal point.
+	digits Int;
+	_curve _Curve;
+}
+
+/// The value grows evenly with the position.
+Scale.linear(low Float, high Float, unit String, digits Int) => init{ low; high; unit; digits; _curve = _Curve.linear; }
+
+/// Whole numbers alone.
+Scale.stepped(low Float, high Float) => init{ low; high; unit = String(""); digits = Int(0); _curve = _Curve.stepped; }
+
+/// Decibels, spread as on a mixer's fader: the upper levels take more space. The
+/// lowest value stands for silence.
+Scale.decibels(low Float, high Float) => init{ low; high; unit = String(" dB"); digits = Int(1); _curve = _Curve.decibels; }
+
+/// Hertz on a logarithmic axis, on which each octave takes the same space.
+Scale.frequency(low Float, high Float) => init{ low; high; unit = String(" Hz"); digits = Int(0); _curve = _Curve.frequency; }
+
+// The amplitude ratio that a mixer's fader spreads over its length.
+Float _taper(this Scale, value Float) => math$pow(Float(10), (value - this.high) / 80.0);
+
+/// The parameter's value at `position`.
+Float value(this Scale, position Float) {
+	at Float = _clamp(position);
+	return match (this._curve) {
+		linear => this.low + (this.high - this.low) * at;
+		stepped => math$floor(this.low + (this.high - this.low) * at + 0.5);
+		decibels => this:_level(at);
+		frequency => this.low * math$pow(this.high / this.low, at);
+	}
+}
+
+Float _level(this Scale, at Float) {
+	least Float = this:_taper(this.low);
+	return math$max(this.low, this.high + Float(80) * math$log(least + (Float(1) - least) * at) / math$log(Float(10)));
+}
+
+/// The position of `value`.
+Float position(this Scale, value Float) {
+	inside Float = math$min(math$max(value, this.low), this.high);
+	if(~(this.low < this.high)) {
+		return Float(0);
+	}
+	return match (this._curve) {
+		[linear, stepped] => (inside - this.low) / (this.high - this.low);
+		decibels => _clamp((this:_taper(inside) - this:_taper(this.low)) / (Float(1) - this:_taper(this.low)));
+		frequency => math$log(inside / this.low) / math$log(this.high / this.low);
+	}
+}
+
+/// The distance between two positions of a stepped scale, or 0 for the others. A
+/// control takes it as its `step`.
+Float step(this Scale) {
+	if(this._curve == _Curve.stepped and this.low < this.high) {
+		return Float(1) / (this.high - this.low);
+	}
+	return Float(0);
+}
+
+/// The value as text with its unit, such as `-6.0 dB` or `1.25 kHz`.
+String text(this Scale, value Float) {
+	if(this._curve == _Curve.decibels and ~(this.low < value)) {
+		return "-inf" + this.unit;
+	}
+	if(this._curve == _Curve.frequency and ~(value < Float(1000))) {
+		return decimal(value / 1000.0, Int(2)) + " kHz";
+	}
+	return decimal(value, this.digits) + this.unit;
+}
+
+/// The value of a text that the user typed, or `other` when the text holds no
+/// number. A `k` after the number multiplies it by 1000.
+Float parse(this Scale, text String, other Float) {
+	number String("");
+	thousands Bool = Bool(false);
+	loop(text:byteCount()) {
+		(i);
+		c String = text:slice(i, 1):toLower();
+		if(0 < String("-+.0123456789"):indexOf(c)) {
+			number = number + c;
+		}
+		thousands = thousands or c == "k";
+	}
+	if(text:toLower():contains("inf")) {
+		return this.low;
+	}
+	value Float = number:parseFloat() ?? other;
+	if(number == "") {
+		value = other;
+	}
+	if(thousands) {
+		value = value * 1000.0;
+	}
+	return math$min(math$max(value, this.low), this.high);
+}
+
+/// Values whose marks divide the scale well.
+List[Float] ticks(this Scale) {
+	ticks List[Float] = List(Float);
+	candidates List[Float] = match (this._curve) {
+		decibels => List([Float(12), Float(6), Float(0), ~Float(6), ~Float(12), ~Float(24), ~Float(36), ~Float(48), ~Float(60)]);
+		frequency => List([Float(20), Float(50), Float(100), Float(200), Float(500), Float(1000), Float(2000), Float(5000), Float(10000), Float(20000)]);
+		linear => this:_even(Int(4));
+		stepped => this:_even(math$min(Int(12), Int.truncate(this.high - this.low)));
+	}
+	in(candidates) {
+		(c);
+		if(~(c < this.low) and ~(this.high < c)) {
+			ticks!push(c);
+		}
+	}
+	return ticks;
+}
+
+List[Float] _even(this Scale, parts Int) {
+	out List[Float] = List(Float);
+	loop(parts + 1) {
+		(i);
+		out!push(this:value(Float(i - 1) / Float(math$max(parts, Int(1)))));
+	}
+	return out;
+}

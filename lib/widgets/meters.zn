@@ -1,0 +1,380 @@
+package widgets;
+
+import std.core$;
+import std.math;
+import tessera.gui$;
+
+// The displays of a level, a state and a pitch.
+
+/// The levels of one or several channels in decibels, with a mark that holds each
+/// peak for a while. The light above a channel stays on after the level has passed
+/// 0 dB, until the user clicks the meter.
+type Meter[S MeterStyle] = struct {
+	// The level of each channel, which the program sets before each `draw`.
+	levels List[Float];
+	low Float;
+	high Float;
+	vertical Bool;
+	// The seconds for which a peak stays.
+	hold Float;
+	style S;
+	_peaks List[Float];
+	_ages List[Float];
+	_clipped List[Bool];
+}
+
+Meter[S](channels Int, style S MeterStyle) => init{ levels = List(channels, ~Float(200)); low = ~Float(60); high = Float(6); vertical = Bool(true); hold = Float(1.5); style; _peaks = List(channels, ~Float(200)); _ages = List(channels, Float(0)); _clipped = List(channels, Bool(false)); }
+Meter[AudioStyle](channels Int) => Meter(channels, AudioStyle());
+
+/// 10 logical pixels for each channel and 160 along, where the constraints allow
+/// it.
+Size size(this Meter[S MeterStyle], c Constraints) {
+	across Px = Px(Float(10 * this.levels:size() + 2));
+	if(this.vertical) {
+		return c:fit(Size(across, Px(Float(160))));
+	}
+	return c:fit(Size(Px(Float(160)), across));
+}
+
+/// Whether any channel has passed 0 dB since the last click.
+Bool clipped(this Meter[S MeterStyle]) => this._clipped:contains(Bool(true));
+
+Drawn draw(this Meter[S MeterStyle], size Size, input Input) mut {
+	d Drawn();
+	field Rect = d!_display(this.style, size);
+	count Int = math$min(this.levels:size(), this._peaks:size());
+	if(input:pressedIn(Rect(0, 0, size))) {
+		this._clipped = List(this._peaks:size(), Bool(false));
+	}
+	along Px = field.height;
+	across Px = field.width;
+	if(~this.vertical) {
+		along = field.width;
+		across = field.height;
+	}
+	light Px = Px(Float(5));
+	length Px = along - light - Px(Float(2));
+	each Px = across / Float(math$max(count, Int(1)));
+	loop(count) {
+		(i);
+		level Float = this.levels[i];
+		this._ages[i] = this._ages[i] + input:delta();
+		if(this.hold < this._ages[i]) {
+			fallen Float = this._peaks[i] - 24.0 * input:delta();
+			this._peaks[i] = fallen;
+		}
+		if(~(level < this._peaks[i])) {
+			this._peaks[i] = level;
+			this._ages[i] = Float(0);
+		}
+		if(Float(0) < level) {
+			this._clipped[i] = Bool(true);
+		}
+		x Px = each * Float(i - 1) + Px(Float(1));
+		wide Px = each - Px(Float(2));
+		// The bar in parts, each with the colour of its lowest level.
+		ends List[Float] = List([this.low, ~Float(12), Float(0), this.high]);
+		loop(3) {
+			(k);
+			from Float = _between(ends[k], this.low, this.high);
+			to Float = _between(ends[k + 1], this.low, this.high);
+			lit Float = _between(level, from, to);
+			color Color = this.style:level(ends[k]);
+			d!rect(this:_barAt(field, length, x, wide, from, to), color:fade(Float(0.12)));
+			if(from < lit) {
+				d!rect(this:_barAt(field, length, x, wide, from, lit), color);
+			}
+		}
+		peak Float = this._peaks[i];
+		if(this.low < peak) {
+			top Float = _between(peak, this.low, this.high);
+			mark Rect = this:_barAt(field, length, x, wide, top, top);
+			if(this.vertical) {
+				mark = Rect(mark.x, mark.y - Px(Float(0.75)), mark.width, 1.5);
+			}
+			if(~this.vertical) {
+				mark = Rect(mark.x - Px(Float(0.75)), mark.y, 1.5, mark.height);
+			}
+			d!rect(mark, this.style:level(peak));
+		}
+		lamp Color = this.style:grid();
+		if(this._clipped[i]) {
+			lamp = this.style:level(Float(1));
+		}
+		if(this.vertical) {
+			d!rect(Rect(field.x + x, field.y, wide, light), Radii(1), lamp);
+		}
+		if(~this.vertical) {
+			d!rect(Rect(field.x + field.width - light, field.y + x, light, wide), Radii(1), lamp);
+		}
+	}
+	return d;
+}
+
+// The part of a channel's bar between two levels. `length` is the length of the
+// whole bar.
+Rect _barAt(this Meter[S MeterStyle], field Rect, length Px, x Px, wide Px, from Float, to Float) {
+	range Float = this.high - this.low;
+	a Px = length * ((from - this.low) / range);
+	b Px = length * ((to - this.low) / range);
+	if(this.vertical) {
+		return Rect(field.x + x, field.y + field.height - b, wide, b - a);
+	}
+	return Rect(field.x + a, field.y + x, b - a, wide);
+}
+
+/// The decibels that a compressor takes away, which grow from the top.
+type ReductionMeter[S MeterStyle] = struct {
+	// 0 or more.
+	reduction Float;
+	range Float;
+	style S;
+}
+
+ReductionMeter[S](style S MeterStyle) => init{ reduction = Float(0); range = Float(24); style; }
+ReductionMeter[AudioStyle]() => ReductionMeter(AudioStyle());
+
+/// 12 by 160 logical pixels, where the constraints allow it.
+Size size(this ReductionMeter[S MeterStyle], c Constraints) => c:fit(Size(12, 160));
+
+Drawn draw(this ReductionMeter[S MeterStyle], size Size, input Input) mut {
+	d Drawn();
+	field Rect = d!_display(this.style, size):inset(1);
+	loop(3) {
+		(i);
+		d!rect(Rect(field.x, field.y + field.height * (Float(i) / 4.0), field.width, 1), this.style:grid());
+	}
+	d!rect(Rect(field.x, field.y, field.width, field.height * _clamp(this.reduction / this.range)), this.style:curve(2));
+	return d;
+}
+
+/// A mark beside a control: its position from 0 to 1, and its text.
+type Mark = struct {
+	at Float;
+	text String;
+}
+
+Mark(at Float, text String) => init{ at; text; }
+
+/// The marks of `scale` at its own values, without the unit.
+List[Mark] marksOf(scale Scale) {
+	marks List[Mark] = List(Mark);
+	in(scale:ticks()) {
+		(value);
+		text String = decimal(value, Int(0));
+		if(~(value < Float(1000))) {
+			text = decimal(value / 1000.0, Int(0)) + "k";
+		}
+		if(scale.unit == " dB" and ~(scale.low < value)) {
+			text = String("-inf");
+		}
+		marks!push(Mark(scale:position(value), text));
+	}
+	return marks;
+}
+
+/// Lines and texts around a knob, or beside a fader of the same height. The parent
+/// puts the knob into the middle of a ring, with 20 logical pixels around it. A
+/// text beside a fader stays out where it would cover the text before it.
+type Marks[S DisplayStyle] = struct {
+	marks List[Mark];
+	ring Bool;
+	style S;
+}
+
+Marks[S](marks List[Mark], ring Bool, style S DisplayStyle) => init{ marks; ring; style; }
+Marks[AudioStyle](marks List[Mark], ring Bool) => Marks(marks, ring, AudioStyle());
+
+/// 88 by 88 logical pixels around a knob, or 40 by 160 beside a fader, where the
+/// constraints allow it.
+Size size(this Marks[S DisplayStyle], c Constraints) {
+	if(this.ring) {
+		return c:fit(Size(88, 88));
+	}
+	return c:fit(Size(40, 160));
+}
+
+Drawn draw(this Marks[S DisplayStyle], size Size, input Input) mut {
+	d Drawn();
+	dial _Dial(size, Float(19));
+	along Px = size.height - faderMargin * Float(2);
+	ink Color = this.style:ink(State{}):fade(Float(0.6));
+	last Px = Px(Float(100000));
+	in(this.marks) {
+		(mark);
+		run TextRun = this.style:text(mark.text, unbounded);
+		small Drawn();
+		small!text(run, Point(0, 0), ink);
+		scaled Float = Float(0.75);
+		label Size = Size(run.size.width * scaled, run.size.height * scaled);
+		if(this.ring) {
+			d!line(dial:at(mark.at, Float(1)), dial:at(mark.at, Float(1.16)), 1, ink);
+			middle Point = dial:at(mark.at, Float(1.5));
+			d!add(Rect(middle.x - label.width / Float(2), middle.y - label.height / Float(2), label), small, Float(1), scaled);
+		}
+		if(~this.ring) {
+			y Px = faderMargin + along * (Float(1) - mark.at);
+			d!rect(Rect(Px(Float(0)), y - Px(Float(0.5)), 6, 1), ink);
+			top Px = y - label.height / Float(2);
+			if(~(math$abs((last - top).value) < label.height.value)) {
+				d!add(Rect(Px(Float(10)), top, label), small, Float(1), scaled);
+				last = top;
+			}
+		}
+	}
+	return d;
+}
+
+/// A light that shows a state, such as clipping. It glows while it is on.
+type Led = struct {
+	on Bool;
+	color Color;
+}
+
+Led(on Bool, color Color) => init{ on; color; }
+
+/// 14 by 14 logical pixels, where the constraints allow it.
+Size size(this Led, c Constraints) => c:fit(Size(14, 14));
+
+Drawn draw(this Led, size Size, input Input) mut {
+	center Point = Point(size.width / Float(2), size.height / Float(2));
+	radius Px = _smaller(size.width, size.height) / Float(2);
+	d Drawn();
+	if(this.on) {
+		d!circle(center, radius, Paint.radial(center, radius, this.color, this.color:fade(Float(0))));
+		d!circle(center, radius * Float(0.55), this.color);
+		return d;
+	}
+	d!circle(center, radius * Float(0.55), this.color:fade(Float(0.25)));
+	return d;
+}
+
+/// The loudness of a signal in LUFS: a bar for the momentary loudness, a mark for
+/// the short-term loudness, a line at the target, and the three values as text.
+/// `signal$Loudness` measures them in the DSP.
+type LoudnessMeter[S MeterStyle] = struct {
+	momentary Float;
+	shortTerm Float;
+	integrated Float;
+	target Float;
+	style S;
+}
+
+LoudnessMeter[S](target Float, style S MeterStyle) => init{ momentary = ~Float(200); shortTerm = ~Float(200); integrated = ~Float(200); target; style; }
+LoudnessMeter[AudioStyle](target Float) => LoudnessMeter(target, AudioStyle());
+
+/// 200 by 96 logical pixels, where the constraints allow it.
+Size size(this LoudnessMeter[S MeterStyle], c Constraints) => c:fit(Size(200, 96));
+
+Drawn draw(this LoudnessMeter[S MeterStyle], size Size, input Input) mut {
+	d Drawn();
+	field Rect = d!_display(this.style, size):inset(8);
+	bar Rect = Rect(field:origin(), field.width, 12);
+	low Float = ~Float(54);
+	range Float = Float(54);
+	d!rect(bar, Radii(2), this.style:grid());
+	at Float = _clamp((this.momentary - low) / range);
+	color Color = this.style:curve(3);
+	if(this.target + 1.0 < this.momentary) {
+		color = this.style:curve(2);
+	}
+	d!rect(Rect(bar:origin(), bar.width * at, bar.height), Radii(2), color);
+	ink Color = this.style:ink(State{});
+	short Float = _clamp((this.shortTerm - low) / range);
+	d!rect(Rect(bar.x + bar.width * short - Px(Float(1)), bar.y, 2, bar.height), ink);
+	aim Float = _clamp((this.target - low) / range);
+	d!rect(Rect(bar.x + bar.width * aim, bar.y - Px(Float(3)), 1, bar.height + Px(Float(6))), this.style:level(Float(0)));
+	names List[String] = List([String("Momentary"), String("Short-term"), String("Integrated")]);
+	values List[Float] = List([this.momentary, this.shortTerm, this.integrated]);
+	each Px = (field.height - Px(Float(16))) / Float(3);
+	loop(3) {
+		(i);
+		text String = String("-inf LUFS");
+		if(~Float(70) < values[i]) {
+			text = decimal(values[i], Int(1)) + " LUFS";
+		}
+		y Px = field.y + Px(Float(16)) + each * Float(i - 1);
+		run TextRun = this.style:text(text, unbounded);
+		top Px = y + (each - run.size.height) / Float(2);
+		d!text(this.style:text(names[i], unbounded), Point(field.x, top), ink:fade(Float(0.6)));
+		d!text(run, Point(field.x + field.width - run.size.width, top), ink);
+	}
+	return d;
+}
+
+/// The nearest note to a frequency, and how far the frequency is from it.
+/// `signal$pitch` finds the frequency.
+type Tuner[S MeterStyle] = struct {
+	// In hertz, or 0 for no note.
+	frequency Float;
+	// The frequency of the note A4.
+	reference Float;
+	style S;
+}
+
+Tuner[S](style S MeterStyle) => init{ frequency = Float(0); reference = Float(440); style; }
+Tuner[AudioStyle]() => Tuner(AudioStyle());
+
+/// The MIDI key nearest to the frequency, or -1 for no note.
+Int key(this Tuner[S MeterStyle]) {
+	if(~(Float(0) < this.frequency)) {
+		return Int(~1);
+	}
+	return Int.truncate(math$floor(this:_pitch() + 0.5));
+}
+
+/// The hundredths of a semitone between the note and the frequency, from -50 to
+/// 50.
+Float cents(this Tuner[S MeterStyle]) {
+	if(~(Float(0) < this.frequency)) {
+		return Float(0);
+	}
+	return (this:_pitch() - Float(this:key())) * 100.0;
+}
+
+Float _pitch(this Tuner[S MeterStyle]) => Float(69) + Float(12) * math$log(this.frequency / this.reference) / math$log(Float(2));
+
+/// 200 by 80 logical pixels, where the constraints allow it.
+Size size(this Tuner[S MeterStyle], c Constraints) => c:fit(Size(200, 80));
+
+Drawn draw(this Tuner[S MeterStyle], size Size, input Input) mut {
+	d Drawn();
+	field Rect = d!_display(this.style, size):inset(8);
+	middle Px = field.x + field.width / Float(2);
+	line Px = field.y + field.height - Px(Float(14));
+	loop(11) {
+		(i);
+		tall Float = Float(6);
+		if(i == 6) {
+			tall = Float(12);
+		}
+		x Px = field.x + field.width * (Float(i - 1) / 10.0);
+		d!rect(Rect(x - Px(Float(0.5)), line - Px(tall / 2.0), 1, Px(tall)), this.style:ink(State{}):fade(Float(0.4)));
+	}
+	found Int = this:key();
+	name String("-");
+	if(0 <= found) {
+		name = keyName(found);
+		off Float = this:cents();
+		color Color = this.style:level(~Float(12));
+		if(math$abs(off) < 5.0) {
+			color = this.style:level(~Float(60));
+		}
+		d!rect(Rect(middle + field.width * (off / 100.0) - Px(Float(1.5)), line - Px(Float(9)), 3, 18), Radii(1.5), color);
+		run TextRun = this.style:text(decimal(this.frequency, Int(1)) + " Hz", unbounded);
+		// The note's name takes about 40 logical pixels in the middle.
+		if(run.size.width < field.width / Float(2) - Px(Float(24))) {
+			d!text(run, Point(field.x + field.width - run.size.width, field.y), this.style:ink(State{}):fade(Float(0.6)));
+		}
+		shift String = decimal(off, Int(0));
+		if(~(off < 0.5)) {
+			shift = "+" + shift;
+		}
+		d!text(this.style:text(shift, unbounded), field:origin(), this.style:ink(State{}):fade(Float(0.6)));
+	}
+	run TextRun = this.style:text(name, unbounded);
+	large Drawn();
+	large!text(run, Point(0, 0), this.style:ink(State{}));
+	d!add(Rect(middle - run.size.width * Float(0.9), field.y - Px(Float(2)), run.size.width * Float(1.8), run.size.height * Float(1.8)), large, Float(1), Float(1.8));
+	return d;
+}

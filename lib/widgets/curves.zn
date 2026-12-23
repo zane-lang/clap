@@ -1,0 +1,571 @@
+package widgets;
+
+import std.core$;
+import std.math;
+import tessera.gui$;
+import signal;
+
+// The controls whose value is a place on a surface or the shape of a curve.
+
+/// Two values from 0 to 1 from one point on a surface: `x` grows to the right and
+/// `y` upwards. A press puts the point under the pointer, and a double-click puts
+/// it back to its first place.
+type XYPad[S DisplayStyle] = struct {
+	x Float;
+	y Float;
+	initialX Float;
+	initialY Float;
+	style S;
+	changed Bool;
+	_drag Draggable;
+	_exact Point;
+}
+
+XYPad[S](x Float, y Float, style S DisplayStyle) => init{ x = _clamp(x); y = _clamp(y); initialX = _clamp(x); initialY = _clamp(y); style; changed = Bool(false); _drag = Draggable(); _exact = Point(0, 0); }
+XYPad[AudioStyle](x Float, y Float) => XYPad(x, y, AudioStyle());
+
+/// 160 by 160 logical pixels, where the constraints allow it.
+Size size(this XYPad[S DisplayStyle], c Constraints) => c:fit(Size(160, 160));
+
+/// Whether the user drags the point, and with it both values.
+Bool dragging(this XYPad[S DisplayStyle]) => this._drag.dragging;
+
+Drawn draw(this XYPad[S DisplayStyle], size Size, input Input) mut {
+	r Rect = Rect(0, 0, size);
+	d Drawn();
+	d!cursor(r, Cursor.cross);
+	field Rect = d!_display(this.style, size):inset(8);
+	this._drag!update(r, input);
+	x Float = this.x;
+	y Float = this.y;
+	moved Point = this._drag.moved;
+	if(this._drag.started) {
+		this._exact = this._drag.at + ~moved;
+	}
+	if(this._drag.started or ~(moved.x.value == 0.0) or ~(moved.y.value == 0.0)) {
+		exact Point = this._exact + _fine(moved, input);
+		this._exact = exact;
+		this.x = _clamp((exact.x - field.x) / field.width);
+		this.y = _clamp((field.y + field.height - exact.y) / field.height);
+	}
+	if(this._drag.started and this._drag.count == 2) {
+		this.x = this.initialX;
+		this.y = this.initialY;
+		this._exact = Point(field.x + field.width * this.initialX, field.y + field.height * (Float(1) - this.initialY));
+	}
+	this.changed = ~(this.x == x) or ~(this.y == y);
+	at Point = Point(field.x + field.width * this.x, field.y + field.height * (Float(1) - this.y));
+	d!line(Point(at.x, 2), Point(at.x, size.height - Px(Float(2))), 1, this.style:grid());
+	d!line(Point(2, at.y), Point(size.width - Px(Float(2)), at.y), 1, this.style:grid());
+	d!_grip(this.style, at, State{ hovered = input:over(r); held = this._drag.dragging; });
+	return d;
+}
+
+/// The attack, decay, sustain and release of a sound, each from 0 to 1. The user
+/// drags the end of the attack, the end of the decay, which also sets the sustain
+/// level, and the end of the release. The program maps the times with a `Scale`.
+type Envelope[S DisplayStyle] = struct {
+	attack Float;
+	decay Float;
+	sustain Float;
+	release Float;
+	style S;
+	changed Bool;
+	_drag Draggable;
+	// The point that the user drags: 1, 2 or 3, or 0 for none.
+	_point Int;
+	_exact Point;
+}
+
+Envelope[S](attack Float, decay Float, sustain Float, release Float, style S DisplayStyle) => init{ attack = _clamp(attack); decay = _clamp(decay); sustain = _clamp(sustain); release = _clamp(release); style; changed = Bool(false); _drag = Draggable(); _point = Int(0); _exact = Point(0, 0); }
+Envelope[AudioStyle](attack Float, decay Float, sustain Float, release Float) => Envelope(attack, decay, sustain, release, AudioStyle());
+
+/// 240 by 96 logical pixels, where the constraints allow it.
+Size size(this Envelope[S DisplayStyle], c Constraints) => c:fit(Size(240, 96));
+
+/// The numbers of the values that the user holds: 1 for the attack, 2 for the
+/// decay, 3 for the sustain and 4 for the release.
+List[Int] held(this Envelope[S DisplayStyle]) {
+	if(~this._drag.dragging) {
+		return List(Int);
+	}
+	if(this._point == 1) {
+		return List([Int(1)]);
+	}
+	if(this._point == 2) {
+		return List([Int(2), Int(3)]);
+	}
+	return List([Int(4)]);
+}
+
+// The three points in `field`: each time takes up to 30 percent of the width, and
+// the sustain 10 percent.
+List[Point] _points(this Envelope[S DisplayStyle], field Rect) {
+	third Px = field.width * Float(0.3);
+	peak Px = field.x + third * this.attack;
+	level Px = field.y + field.height * (Float(1) - this.sustain);
+	settled Px = peak + third * this.decay;
+	return List([
+		Point(peak, field.y),
+		Point(settled, level),
+		Point(settled + field.width * Float(0.1) + third * this.release, field.y + field.height)
+	]);
+}
+
+Drawn draw(this Envelope[S DisplayStyle], size Size, input Input) mut {
+	r Rect = Rect(0, 0, size);
+	d Drawn();
+	field Rect = d!_display(this.style, size):inset(8);
+	before List[Float] = List([this.attack, this.decay, this.sustain, this.release]);
+	this._drag!update(r, input);
+	points List[Point] = this:_points(field);
+	moved Point = this._drag.moved;
+	if(this._drag.started) {
+		near Int = _nearest(points, this._drag.at + ~moved);
+		this._point = near;
+		this._exact = points[near];
+	}
+	if(0 < this._point and (~(moved.x.value == 0.0) or ~(moved.y.value == 0.0))) {
+		exact Point = this._exact + _fine(moved, input);
+		this._exact = exact;
+		third Px = field.width * Float(0.3);
+		if(this._point == 1) {
+			this.attack = _clamp((exact.x - field.x) / third);
+		}
+		if(this._point == 2) {
+			this.decay = _clamp((exact.x - points[1].x) / third);
+			this.sustain = _clamp((field.y + field.height - exact.y) / field.height);
+		}
+		if(this._point == 3) {
+			this.release = _clamp((exact.x - points[2].x - field.width * Float(0.1)) / third);
+		}
+	}
+	if(~this._drag.dragging) {
+		this._point = Int(0);
+	}
+	this.changed = ~(before[1] == this.attack and before[2] == this.decay and before[3] == this.sustain and before[4] == this.release);
+	points = this:_points(field);
+	base Px = field.y + field.height;
+	hold Point = Point(points[2].x + field.width * Float(0.1), points[2].y);
+	line List[Point] = List(Point);
+	line!_bend(Point(field.x, base), points[1], ~Float(0.3));
+	line!_bend(points[1], points[2], ~Float(0.5));
+	line!push(hold);
+	line!_bend(hold, points[3], ~Float(0.5));
+	d!area(line, base, this.style:curve(1):fade(Float(0.2)));
+	d!polyline(line, 1.5, this.style:curve(1));
+	near Int = _nearest(points, input:pointer());
+	loop(3) {
+		(i);
+		d!_grip(this.style, points[i], State{ hovered = input:over(r) and near == i; held = this._point == i; });
+	}
+	return d;
+}
+
+// The number of the point nearest to `at`.
+Int _nearest(points List[Point], at Point) {
+	best Int = Int(0);
+	least Float = Float(0);
+	loop(points:size()) {
+		(i);
+		distance Float = _apart(points[i], at);
+		if(best == 0 or distance < least) {
+			best = i;
+			least = distance;
+		}
+	}
+	return best;
+}
+
+// The part of a rise from 0 to 1 at `t`, for a bend from -1 to 1. A bend of 0 is a
+// straight line, and a negative one rises fast at first.
+Float _bent(t Float, bend Float) {
+	k Float = bend * 6.0;
+	if(math$abs(k) < 0.001) {
+		return t;
+	}
+	return (math$exp(k * t) - 1.0) / (math$exp(k) - 1.0);
+}
+
+// Adds a line from `from` to `to`, which bends by `bend`.
+Unit _bend(this List[Point], from Point, to Point, bend Float) mut {
+	parts Int = _between(((to.x - from.x) / Px(Float(3))), Float(1), Float(64)):_whole();
+	if(bend == Float(0)) {
+		parts = Int(1);
+	}
+	loop(parts + 1) {
+		(i);
+		t Float = Float(i - 1) / Float(parts);
+		this!push(Point(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * _bent(t, bend)));
+	}
+	return Unit();
+}
+
+Int _whole(this Float) => Int.truncate(this);
+
+/// A point of a `Curve`: its place, both from 0 to 1, and the bend of the line to
+/// the next point, from -1 to 1.
+type CurvePoint = struct {
+	x Float;
+	y Float;
+	bend Float;
+}
+
+CurvePoint(x Float, y Float) => init{ x; y; bend = Float(0); }
+CurvePoint(x Float, y Float, bend Float) => init{ x; y; bend; }
+
+/// A curve through points, as for an LFO or a waveshaper. The user drags a point,
+/// drags a line between two points to bend it, and adds or removes a point with a
+/// double-click. The first point stays at the left edge and the last at the right.
+type Curve[S DisplayStyle] = struct {
+	points List[CurvePoint];
+	style S;
+	changed Bool;
+	// The lines of the grid in each direction.
+	columns Int;
+	rows Int;
+	// Whether points go to the nearest line of the grid.
+	snaps Bool;
+	_drag Draggable;
+	// The point that the user drags, or the point before the line that the user
+	// bends. One of them is 0.
+	_point Int;
+	_line Int;
+	_exact Point;
+}
+
+/// `points` holds two points or more, from left to right.
+Curve[S](points List[CurvePoint], style S DisplayStyle) => init{ points; style; changed = Bool(false); columns = Int(4); rows = Int(4); snaps = Bool(false); _drag = Draggable(); _point = Int(0); _line = Int(0); _exact = Point(0, 0); }
+Curve[AudioStyle](points List[CurvePoint]) => Curve(points, AudioStyle());
+
+/// 240 by 120 logical pixels, where the constraints allow it.
+Size size(this Curve[S DisplayStyle], c Constraints) => c:fit(Size(240, 120));
+
+Bool dragging(this Curve[S DisplayStyle]) => this._drag.dragging;
+
+/// The height of a curve at `x`, both from 0 to 1. A DSP may call it too.
+Float curveAt(points List[CurvePoint], x Float) {
+	loop(points:size() - 1) {
+		(i);
+		from CurvePoint = points[i];
+		to CurvePoint = points[i + 1];
+		if(x < to.x) {
+			if(x < from.x) {
+				return from.y;
+			}
+			return from.y + (to.y - from.y) * _bent((x - from.x) / (to.x - from.x), from.bend);
+		}
+	}
+	if(points:size() == 0) {
+		return Float(0);
+	}
+	return points[points:size()].y;
+}
+
+Point _placed(field Rect, p CurvePoint) => Point(field.x + field.width * p.x, field.y + field.height * (Float(1) - p.y));
+
+Drawn draw(this Curve[S DisplayStyle], size Size, input Input) mut {
+	r Rect = Rect(0, 0, size);
+	d Drawn();
+	field Rect = d!_display(this.style, size):inset(7);
+	loop(this.columns + 1) {
+		(i);
+		x Px = field.x + field.width * (Float(i - 1) / Float(this.columns));
+		d!line(Point(x, field.y), Point(x, field.y + field.height), 1, this.style:grid());
+	}
+	loop(this.rows + 1) {
+		(i);
+		y Px = field.y + field.height * (Float(i - 1) / Float(this.rows));
+		d!line(Point(field.x, y), Point(field.x + field.width, y), 1, this.style:grid());
+	}
+	this._drag!update(r, input);
+	this.changed = Bool(false);
+	moved Point = this._drag.moved;
+	drag Draggable = this._drag;
+	if(drag.started) {
+		this!_grab(field, drag.at + ~moved, drag.count == 2);
+	}
+	if(~(moved.x.value == 0.0) or ~(moved.y.value == 0.0)) {
+		this!_move(field, _fine(moved, input));
+	}
+	if(~this._drag.dragging) {
+		this._point = Int(0);
+		this._line = Int(0);
+	}
+	points List[CurvePoint] = this.points;
+	line List[Point] = List(Point);
+	loop(points:size() - 1) {
+		(i);
+		line!_bend(_placed(field, points[i]), _placed(field, points[i + 1]), points[i].bend);
+	}
+	d!area(line, field.y + field.height, this.style:curve(1):fade(Float(0.15)));
+	d!polyline(line, 1.5, this.style:curve(1));
+	pointer Point = input:pointer();
+	loop(points:size()) {
+		(i);
+		at Point = _placed(field, points[i]);
+		d!_grip(this.style, at, State{ hovered = input:over(r) and _apart(at, pointer) < Float(64); held = this._point == i; });
+	}
+	return d;
+}
+
+// Takes hold of the point or the line at `at`. A double-click removes the point,
+// or adds one.
+Unit _grab(this Curve[S DisplayStyle], field Rect, at Point, twice Bool) mut {
+	places List[Point] = List(Point);
+	in(this.points) {
+		(p);
+		places!push(_placed(field, p));
+	}
+	near Int = _nearest(places, at);
+	hit Bool = 0 < near and _apart(places[math$max(near, Int(1))], at) < Float(64);
+	x Float = _clamp((at.x - field.x) / field.width);
+	y Float = _clamp((field.y + field.height - at.y) / field.height);
+	line Int = Int(1);
+	loop(this.points:size() - 1) {
+		(i);
+		if(~(x < this.points[i].x)) {
+			line = i;
+		}
+	}
+	count Int = this.points:size();
+	if(twice and hit and 1 < near and near < count) {
+		this.points!remove(near);
+		this._point = Int(0);
+		this._line = Int(0);
+		this.changed = Bool(true);
+		return Unit();
+	}
+	if(twice and ~hit) {
+		this.points!insert(line + 1, CurvePoint(x, y));
+		this._point = line + 1;
+		this._line = Int(0);
+		this._exact = at;
+		this.changed = Bool(true);
+		return Unit();
+	}
+	this._exact = at;
+	this._point = Int(0);
+	this._line = line;
+	if(hit) {
+		this._point = near;
+		this._line = Int(0);
+		this._exact = places[near];
+	}
+	return Unit();
+}
+
+Unit _move(this Curve[S DisplayStyle], field Rect, by Point) mut {
+	if(0 < this._line) {
+		i Int = this._line;
+		// The line follows the pointer, also when it falls.
+		up Float = by.y / field.height * 2.0;
+		if(this.points[i + 1].y < this.points[i].y) {
+			up = ~up;
+		}
+		bend Float = _between(this.points[i].bend + up, ~Float(1), Float(1));
+		this.points[i].bend = bend;
+		this.changed = Bool(true);
+	}
+	if(0 < this._point) {
+		i Int = this._point;
+		exact Point = this._exact + by;
+		this._exact = exact;
+		x Float = _clamp((exact.x - field.x) / field.width);
+		y Float = _clamp((field.y + field.height - exact.y) / field.height);
+		if(this.snaps) {
+			x = math$floor(x * Float(this.columns) + 0.5) / Float(this.columns);
+			y = math$floor(y * Float(this.rows) + 0.5) / Float(this.rows);
+		}
+		last Bool = i == this.points:size();
+		if(i == 1 or last) {
+			x = this.points[i].x;
+		}
+		if(1 < i and ~last) {
+			x = _between(x, this.points[i - 1].x, this.points[i + 1].x);
+		}
+		this.points[i].x = x;
+		this.points[i].y = y;
+		this.changed = Bool(true);
+	}
+	return Unit();
+}
+
+/// One filter of an equalizer.
+type Band = struct {
+	shape signal$FilterShape;
+	// In hertz.
+	frequency Float;
+	// In decibels.
+	gain Float;
+	q Float;
+	on Bool;
+}
+
+Band(shape signal$FilterShape, frequency Float, gain Float, q Float) => init{ shape; frequency; gain; q; on = Bool(true); }
+
+/// The frequency response of an equalizer, with one point per band. A drag moves
+/// the band's frequency and gain, the wheel over a point changes its width, and a
+/// double-click sets the gain to 0.
+type FilterCurve[S DisplayStyle] = struct {
+	bands List[Band];
+	// The sample rate in hertz, with which the DSP makes its filters.
+	rate Float;
+	// The decibels above and below the middle.
+	range Float;
+	scale Scale;
+	style S;
+	// The band that the user pressed last, or 0.
+	chosen Int;
+	changed Bool;
+	_drag Draggable;
+	_exact Point;
+}
+
+FilterCurve[S](bands List[Band], rate Float, style S DisplayStyle) => init{ bands; rate; range = Float(18); scale = Scale.frequency(Float(20), Float(20000)); style; chosen = Int(0); changed = Bool(false); _drag = Draggable(); _exact = Point(0, 0); }
+FilterCurve[AudioStyle](bands List[Band], rate Float) => FilterCurve(bands, rate, AudioStyle());
+
+/// 360 by 160 logical pixels, where the constraints allow it.
+Size size(this FilterCurve[S DisplayStyle], c Constraints) => c:fit(Size(360, 160));
+
+/// The number of the band that the user drags, or 0.
+Int dragging(this FilterCurve[S DisplayStyle]) {
+	if(this._drag.dragging) {
+		return this.chosen;
+	}
+	return Int(0);
+}
+
+/// The decibels by which the bands together change a tone of `frequency` hertz.
+Float responseAt(bands List[Band], rate Float, frequency Float) {
+	sum Float = Float(0);
+	in(bands) {
+		(band);
+		if(band.on) {
+			sum = sum + signal$Filter(band.shape, band.frequency, band.gain, band.q, rate):signal$gainAt(frequency, rate);
+		}
+	}
+	return sum;
+}
+
+Point _bandAt(this FilterCurve[S DisplayStyle], field Rect, band Band) {
+	gain Float = Float(0);
+	if(band.shape:signal$hasGain()) {
+		gain = band.gain;
+	}
+	return Point(field.x + field.width * this.scale:position(band.frequency), field.y + field.height * (0.5 - gain / this.range / 2.0));
+}
+
+Drawn draw(this FilterCurve[S DisplayStyle], size Size, input Input) mut {
+	r Rect = Rect(0, 0, size);
+	d Drawn();
+	field Rect = d!_display(this.style, size);
+	d!_frequencies(this.style, this.scale, field);
+	loop(3) {
+		(i);
+		y Px = field.y + field.height * (Float(i) / 4.0);
+		d!line(Point(field.x, y), Point(field.x + field.width, y), 1, this.style:grid());
+		d!_label(this.style, decimal(this.range * (0.5 - Float(i) / 4.0) * 2.0, Int(0)), Point(field.x + Px(Float(16)), y - Px(Float(8))), Float(0.5));
+	}
+	this.changed = Bool(false);
+	this._drag!update(r, input);
+	places List[Point] = List(Point);
+	in(this.bands) {
+		(band);
+		places!push(this:_bandAt(field, band));
+	}
+	moved Point = this._drag.moved;
+	if(this._drag.started and 0 < places:size()) {
+		near Int = _nearest(places, this._drag.at + ~moved);
+		this.chosen = near;
+		this._exact = places[near];
+		if(this._drag.count == 2) {
+			this.bands[near].gain = Float(0);
+			this._exact = Point(places[near].x, field.y + field.height / Float(2));
+			this.changed = Bool(true);
+		}
+	}
+	chosen Int = this.chosen;
+	if(0 < chosen and (~(moved.x.value == 0.0) or ~(moved.y.value == 0.0))) {
+		exact Point = this._exact + _fine(moved, input);
+		this._exact = exact;
+		this.bands[chosen].frequency = this.scale:value((exact.x - field.x) / field.width);
+		if(this.bands[chosen].shape:signal$hasGain()) {
+			this.bands[chosen].gain = _between((0.5 - (exact.y - field.y) / field.height) * 2.0 * this.range, ~this.range, this.range);
+		}
+		this.changed = Bool(true);
+	}
+	hovered Int = Int(0);
+	if(input:over(r) and 0 < places:size()) {
+		near Int = _nearest(places, input:pointer());
+		if(_apart(places[near], input:pointer()) < Float(196)) {
+			hovered = near;
+		}
+	}
+	turned Float = input:scrolled().y.value / 48.0;
+	if(0 < hovered and ~(turned == Float(0))) {
+		width Float = this.bands[hovered].q * math$pow(Float(1.1), ~turned);
+		this.bands[hovered].q = _between(width, Float(0.1), Float(20));
+		this.changed = Bool(true);
+	}
+	if(0 < hovered) {
+		d!scrolls(r);
+	}
+	// The filters stay the same for all points of the curve.
+	filters List[signal$Filter] = List(signal$Filter);
+	in(this.bands) {
+		(band);
+		if(band.on) {
+			filters!push(signal$Filter(band.shape, band.frequency, band.gain, band.q, this.rate));
+		}
+	}
+	line List[Point] = List(Point);
+	parts Int = math$max(Int.truncate(field.width.value / 2.0), Int(1));
+	loop(parts + 1) {
+		(i);
+		part Float = Float(i - 1) / Float(parts);
+		sum Float = Float(0);
+		in(filters) {
+			(filter);
+			sum = sum + filter:signal$gainAt(this.scale:value(part), this.rate);
+		}
+		line!push(Point(field.x + field.width * part, field.y + field.height * _clamp(0.5 - sum / this.range / 2.0)));
+	}
+	d!area(line, field.y + field.height / Float(2), this.style:curve(1):fade(Float(0.2)));
+	d!polyline(line, 1.5, this.style:curve(1));
+	loop(this.bands:size()) {
+		(i);
+		at Point = this:_bandAt(field, this.bands[i]);
+		held Bool = this._drag.dragging and i == this.chosen;
+		opacity Float = Float(1);
+		if(~this.bands[i].on) {
+			opacity = Float(0.4);
+		}
+		d!circle(at, 9, this.style:grip(State{ hovered = i == hovered; held; on = i == this.chosen; }):fade(opacity * 0.35));
+		d!_label(this.style, String(i), at, opacity);
+	}
+	return d;
+}
+
+// Draws the upright lines of a frequency axis with their labels. A label stays out
+// where it would cover the label before it.
+Unit _frequencies(this Drawn, style S DisplayStyle, scale Scale, field Rect) mut {
+	last Px = field.x;
+	in(scale:ticks()) {
+		(f);
+		at Float = scale:position(f);
+		x Px = field.x + field.width * at;
+		guard(~(Float(0.01) < at) or ~(at < 0.99));
+		this!line(Point(x, field.y), Point(x, field.y + field.height), 1, style:grid());
+		text String = decimal(f, Int(0));
+		if(~(f < Float(1000))) {
+			text = decimal(f / 1000.0, Int(0)) + "k";
+		}
+		half Px = style:text(text, unbounded).size.width / Float(2);
+		if(last < x - half and x + half < field.x + field.width) {
+			this!_label(style, text, Point(x, field.y + field.height - Px(Float(10))), Float(0.5));
+			last = x + half + Px(Float(4));
+		}
+	}
+	return Unit();
+}

@@ -1,0 +1,136 @@
+package widgets;
+
+import std.core$;
+import tessera.gui$;
+
+/// What a knob, a fader and a wheel draw with. `track`, `fill` and `thumb` come
+/// from tessera's `TrackStyle`.
+kind KnobStyle = TrackStyle;
+/// The colour of the part that the user turns or moves.
+Color face(this KnobStyle, state State);
+/// The colour of the pointer on it.
+Color mark(this KnobStyle, state State);
+
+/// What a display and an editor of a curve draw with.
+kind DisplayStyle = TextStyle;
+/// The box behind the display.
+Box display(this DisplayStyle);
+/// The colour of the lines behind a curve.
+Color grid(this DisplayStyle);
+/// The colour of the curve with this number, counted from 1.
+Color curve(this DisplayStyle, number Int);
+/// The colour of a point that the user drags.
+Color grip(this DisplayStyle, state State);
+
+/// What a meter draws with.
+kind MeterStyle = DisplayStyle;
+/// The colour of the part of a meter at this level in decibels.
+Color level(this MeterStyle, decibels Float);
+
+/// What a piano keyboard draws with. `state.on` is true for a key that sounds.
+kind KeyStyle = TextStyle;
+Color whiteKey(this KeyStyle, state State);
+Color blackKey(this KeyStyle, state State);
+/// The colour of the text on a white key.
+Color keyInk(this KeyStyle);
+
+/// What a list of parameters draws with.
+kind ParamStyle = SelectStyle and ToggleStyle and FieldStyle;
+
+/// What a piano roll draws with.
+kind RollStyle = DisplayStyle and KeyStyle;
+
+/// The style of the widgets that name none. It draws from tessera's `Theme`, and
+/// it has the methods of `gui$DefaultStyle` too, so one value styles the widgets
+/// of both packages.
+type AudioStyle = struct {
+	base DefaultStyle;
+}
+
+AudioStyle() => init{ base = DefaultStyle(); }
+AudioStyle(theme Theme) => init{ base = DefaultStyle(theme); }
+
+Color face(this AudioStyle, state State) => this.base.theme.surface;
+Color mark(this AudioStyle, state State) => this.base.theme.ink;
+
+Box display(this AudioStyle) => Box{ padding = Insets(1); fill = Paint(this.base.theme.surface:fade(Float(0.6))); radii = Radii(this.base.theme.radius * Float(0.66)); borderWidth = 1; borderColor = this.base.theme.raised; }
+Color grid(this AudioStyle) => this.base.theme.raised:fade(Float(0.8));
+
+Color curve(this AudioStyle, number Int) {
+	if(number == 2) {
+		return Color.rgb(255, 160, 70);
+	}
+	if(number == 3) {
+		return Color.rgb(90, 205, 130);
+	}
+	if(number == 4) {
+		return Color.rgb(220, 110, 210);
+	}
+	return this.base.theme.accent;
+}
+
+Color grip(this AudioStyle, state State) {
+	if(state.hovered or state.held or state.on) {
+		return this.base.theme.ink;
+	}
+	return this.base.theme.accent;
+}
+
+Color level(this AudioStyle, decibels Float) {
+	if(~(decibels < Float(0))) {
+		return Color.rgb(235, 70, 60);
+	}
+	if(~(decibels < ~Float(12))) {
+		return Color.rgb(235, 190, 60);
+	}
+	return Color.rgb(80, 200, 120);
+}
+
+Color whiteKey(this AudioStyle, state State) {
+	if(state.on) {
+		return this.base.theme.accent;
+	}
+	if(state.hovered) {
+		return Color.rgb(222, 226, 233);
+	}
+	return Color.rgb(240, 242, 246);
+}
+
+Color blackKey(this AudioStyle, state State) {
+	if(state.on) {
+		return this.base.theme.accent;
+	}
+	if(state.hovered) {
+		return Color.rgb(60, 66, 80);
+	}
+	return Color.rgb(28, 31, 39);
+}
+
+Color keyInk(this AudioStyle) => Color.rgb(110, 116, 130);
+
+TextRun text(this AudioStyle, text String, width Px) => this.base:text(text, width);
+Color ink(this AudioStyle, state State) => this.base:ink(state);
+Box button(this AudioStyle, state State) => this.base:button(state);
+Color buttonInk(this AudioStyle, state State) => this.base:buttonInk(state);
+Size toggleSize(this AudioStyle) => this.base:toggleSize();
+Color toggleTrack(this AudioStyle, state State) => this.base:toggleTrack(state);
+Color toggleThumb(this AudioStyle, state State) => this.base:toggleThumb(state);
+Box field(this AudioStyle, state State) => this.base:field(state);
+Color caret(this AudioStyle) => this.base:caret();
+Color selection(this AudioStyle) => this.base:selection();
+Color link(this AudioStyle, state State) => this.base:link(state);
+Box badge(this AudioStyle) => this.base:badge();
+Color badgeInk(this AudioStyle) => this.base:badgeInk();
+Color line(this AudioStyle) => this.base:line();
+Color track(this AudioStyle, state State) => this.base:track(state);
+Color fill(this AudioStyle, state State) => this.base:fill(state);
+Color thumb(this AudioStyle, state State) => this.base:thumb(state);
+Box check(this AudioStyle, state State) => this.base:check(state);
+Color checkMark(this AudioStyle, state State) => this.base:checkMark(state);
+Box popup(this AudioStyle) => this.base:popup();
+Box row(this AudioStyle, state State) => this.base:row(state);
+Box tab(this AudioStyle, state State) => this.base:tab(state);
+Box group(this AudioStyle) => this.base:group();
+Box note(this AudioStyle) => this.base:note();
+Box panel(this AudioStyle) => this.base:panel();
+Color dim(this AudioStyle) => this.base:dim();
