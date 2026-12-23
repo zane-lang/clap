@@ -538,7 +538,8 @@ static void wait_moment(void) { nanosleep(&(struct timespec){.tv_nsec = 10000000
 /* The host's connection to the X server, which stays open until the test program
    ends. Xvfb resets itself when its last client disconnects, and refuses a client
    that connects during the reset. The first connection may meet the reset that
-   an earlier program caused, so the host tries again for up to a second. */
+   an earlier program caused, so the function repeats a refused call of
+   `XOpenDisplay` for up to a second. */
 static Display *connection(void) {
   static Display *display;
   for (int i = 0; i < 100 && display == NULL; i++) {
