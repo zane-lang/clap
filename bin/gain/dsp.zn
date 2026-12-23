@@ -1,12 +1,15 @@
 package gain;
 
 import std.core$;
+import signal;
 
 type Dsp = #struct {
 	_gain Float;
+	// The level of each channel, for the app's meter.
+	_peaks List[signal$Peak];
 }
 
-Dsp(rate Float, maxFrames Int) => init{ _gain = Float(0); }
+Dsp(rate Float, maxFrames Int) => init{ _gain = Float(0); _peaks = List(Gain.outputs, signal$Peak(rate)); }
 
 Unit automate(this Dsp, id Int, value Float) mut {
 	this._gain = value;
@@ -23,7 +26,20 @@ List[F32] render(this Dsp, frames Int, input List[F32]) mut {
 		(sample);
 		output!push(F32.round(Float(sample) * this._gain));
 	}
+	loop(this._peaks:size()) {
+		(i);
+		this._peaks[i]!signal$add(output, (i - 1) * frames, frames);
+	}
 	return output;
 }
 
 Float value(this Dsp, id Int) => this._gain;
+
+List[F32] readings(this Dsp) {
+	levels List[F32] = List(F32);
+	in(this._peaks) {
+		(peak);
+		levels!push(F32.round(signal$decibels(peak.level)));
+	}
+	return levels;
+}
