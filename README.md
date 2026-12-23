@@ -89,7 +89,7 @@ The test package `test/clap` declares a fake plugin, checks what `clap` reads fr
 
 The test package `test/signal` checks the measurements of `signal`. The test package `test/widgets` draws each widget with tessera's CPU renderer and compares the image with a PNG file in `test/widgets/golden/`. A check fails when a channel of any pixel differs by more than 2, and then writes the image it drew as `NAME.actual.png` beside the golden image. When the golden image is missing, the check writes it from the run and fails, so a person looks at every new image before it becomes the reference.
 
-[`templates/gain`](templates/gain) is an example plugin with a knob and a meter, and the template that `zane new` copies. It is a project of its own whose manifest names this checkout as `../..`, so `zane build` in that directory builds it with clap's current code. CI runs [clap-validator](https://github.com/free-audio/clap-validator) on it. When a change here moves `std` or `tessera` to another version, change the template's `zane.coda` and `zane-lock.coda` too, because clap and the template must use the same versions.
+[`templates/gain`](templates/gain) is an example plugin with a knob and a meter, and the template that `zane new` copies. It is a project of its own whose manifest names this checkout as `../..`, so `zane build` in that directory builds it with clap's current code. CI runs [clap-validator](https://github.com/free-audio/clap-validator) on it. When a change here moves `std`, `tessera` or the compiler to another version, change the template's `zane.coda` and `zane-lock.coda` too, because clap and the template must use the same versions.
 
 ## License
 
