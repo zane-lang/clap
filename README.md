@@ -48,13 +48,24 @@ Give the plugin its own `Gain.id`, which must differ from the id of every other 
 sudo apt-get install libx11-dev libxcursor-dev libxrandr-dev libxext-dev
 ```
 
-`zane build` puts the plugin into `out/host/gain.so`, or `gain.dylib` on macOS and `gain.dll` on Windows. A host looks for files that end in `.clap`, so install it under such a name:
+`zane build` puts the plugin into `out/host/gain.so`, or `gain.dylib` on macOS and `gain.dll` on Windows. A host looks for files that end in `.clap`, so install it under such a name. On Linux:
 
 ```sh
 zane build
 mkdir -p ~/.clap
 cp out/host/gain.so ~/.clap/gain.clap
 ```
+
+On Windows, in PowerShell:
+
+```powershell
+zane build
+$dir = "$env:LOCALAPPDATA\Programs\Common\CLAP"
+New-Item -ItemType Directory -Force $dir
+Copy-Item out\host\gain.dll "$dir\gain.clap"
+```
+
+On macOS, a CLAP plugin is a bundle, a directory that ends in `.clap`, and `zane` does not create one.
 
 ## Building and testing
 
