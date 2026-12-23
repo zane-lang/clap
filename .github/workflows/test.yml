@@ -92,6 +92,6 @@ jobs:
         run: |
           curl -fsSL --proto '=https' "https://github.com/free-audio/clap-validator/releases/download/$CLAP_VALIDATOR_VERSION/clap-validator-$CLAP_VALIDATOR_VERSION-windows.zip" -o clap-validator.zip
           echo "$CLAP_VALIDATOR_WINDOWS_SHA256  clap-validator.zip" | sha256sum --check --strict
-          unzip -q clap-validator.zip -d "$RUNNER_TEMP"
+          "$SYSTEMROOT/System32/tar.exe" -xf clap-validator.zip -C "$RUNNER_TEMP"
           rm clap-validator.zip
       - run: '"$RUNNER_TEMP/clap-validator.exe" validate out/host/gain.dll'
