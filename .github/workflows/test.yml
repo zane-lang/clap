@@ -81,6 +81,9 @@ jobs:
           mv zane-windows-x86_64.exe "$RUNNER_TEMP/bin/zane.exe"
           rm SHA256SUMS
           cygpath -w "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # Temporary: zane v0.25 loads libraries that come with Crystal
+      # (zane-lang/zane#67).
+      - uses: crystal-lang/install-crystal@36a22e9145188eec527c96e5a789ce4b832af587 # v1.9.5
       - name: Install the pinned compiler
         run: zane toolchain install "$(awk '$1 == "zane-version" { print $2 }' zane.coda)"
       - run: zane test
