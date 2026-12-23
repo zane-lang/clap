@@ -42,8 +42,8 @@ struct fake_host {
   int64_t closed, logged;
   /* How often the plugin marked its state as changed. */
   int64_t changes;
-  /* The window, an X11 window's number or an `HWND`, and its connection to
-     X11. */
+  /* The window, an X11 window's number or an `HWND`, and the connection to X11
+     that all windows share. */
   void *display;
   uintptr_t window;
   uint8_t state[256];
