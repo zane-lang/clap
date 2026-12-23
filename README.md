@@ -19,7 +19,7 @@ The repository holds two library packages:
 | `clap` | The parameterized package `clap[App AppKind]`: `AppKind`, `DspKind` and `ParamsKind`, which the plugin's types satisfy, `Descriptor`, which reads the facts that the app type declares, and the C code that implements CLAP |
 | `clapinfo` | `clapinfo$Parameter`, the facts of one parameter, which the plugin's package lists and `clap` reads |
 
-[`docs/design.md`](docs/design.md) records the design, the decisions behind it and the order of implementation. A host lists a plugin built with clap, processes audio through it, sends it notes and automation, shows and sets its parameters, saves and loads its state, and embeds its GUI in a window. Hosts embed the GUI through X11 on Linux, and nobody has tried it on Windows or macOS yet.
+[`docs/design.md`](docs/design.md) records the design, the decisions behind it and the order of implementation. A host lists a plugin built with clap, processes audio through it, sends it notes and automation, shows and sets its parameters, saves and loads its state, and embeds its GUI in a window. Hosts embed the GUI on Windows, and through X11 on Linux. Nobody has tried it on macOS yet.
 
 The app is the same type that [tessera](https://github.com/zane-lang/tessera)'s desktop runner opens in a window. Its `frame` method returns a `gui$Drawn`, and clap draws that list in the host's window, so one app runs both as a desktop program and as a plugin.
 
@@ -33,7 +33,7 @@ zane toolchain install "$(awk '$1 == "zane-version" { print $2 }' zane.coda)"
 xvfb-run zane test
 ```
 
-The test package `test/clap` declares a fake plugin, checks what `clap` reads from its types, and holds a small host in C that loads the plugin through `clap_entry` and opens its window. The tests run on Linux alone.
+The test package `test/clap` declares a fake plugin, checks what `clap` reads from its types, and holds a small host in C that loads the plugin through `clap_entry` and opens its window. The tests run on Linux and Windows.
 
 [`bin/gain`](bin/gain) is an example plugin with one knob. `zane build` puts it into `out/host/gain.so`, or `gain.dylib` on macOS and `gain.dll` on Windows. A host looks for files that end in `.clap`, so install it under such a name:
 
