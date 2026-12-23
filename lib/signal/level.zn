@@ -1,0 +1,69 @@
+package signal;
+
+import std.core$;
+import std.math;
+
+/// The decibels of the amplitude `gain`, where 1 is 0 dB. Silence is -200 dB.
+Float decibels(gain Float) => Float(20) * math$log(math$max(math$abs(gain), Float(0.0000000001))) / math$log(Float(10));
+
+/// The amplitude that has the level `level` in decibels.
+Float amplitude(level Float) => math$pow(Float(10), level / 20.0);
+
+/// The peak level of a signal, for a meter. It rises at once and falls slowly,
+/// so a display that reads it 60 times a second misses no peak.
+type Peak = struct {
+	// The level as an amplitude.
+	level Float;
+	// The decibels by which the level falls in a second.
+	fall Float;
+	_rate Float;
+}
+
+/// `rate` is the sample rate in hertz.
+Peak(rate Float) => init{ level = Float(0); fall = Float(24); _rate = rate; }
+
+/// Takes the `count` samples of `samples` after the first `skipped`.
+Unit add(this Peak, samples List[F32], skipped Int, count Int) mut {
+	highest Float = Float(0);
+	loop(skipped + 1, skipped + count) {
+		(i);
+		highest = math$max(highest, math$abs(Float(samples[i])));
+	}
+	fallen Float = this.level * amplitude(~this.fall * Float(count) / this._rate);
+	this.level = math$max(highest, fallen);
+	return Unit();
+}
+
+/// The last samples of a signal, for a display that shows its shape or its
+/// spectrum.
+type Trail = struct {
+	_samples List[F32];
+	// The number of the oldest sample.
+	_oldest Int;
+}
+
+/// Keeps the last `count` samples, and at least one.
+Trail(count Int) => init{ _samples = List(math$max(count, Int(1)), F32(0.0)); _oldest = Int(1); }
+
+/// Takes the `count` samples of `samples` after the first `skipped`.
+Unit add(this Trail, samples List[F32], skipped Int, count Int) mut {
+	size Int = this._samples:size();
+	kept Int = math$min(count, size);
+	start Int = skipped + count - kept;
+	oldest Int = this._oldest;
+	before Int = math$min(kept, size - oldest + 1);
+	this._samples!copyRange(oldest, samples, start + 1, before);
+	if(before < kept) {
+		this._samples!copyRange(Int(1), samples, start + before + 1, kept - before);
+	}
+	this._oldest = math$mod(oldest - 1 + kept, size) + 1;
+	return Unit();
+}
+
+/// The samples from the oldest to the newest.
+List[F32] samples(this Trail) {
+	size Int = this._samples:size();
+	ordered List[F32] = this._samples:slice(this._oldest, size - this._oldest + 1);
+	ordered!appendRange(this._samples, Int(1), this._oldest - 1);
+	return ordered;
+}

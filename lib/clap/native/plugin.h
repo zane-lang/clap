@@ -27,10 +27,14 @@ const clap_plugin_t *zane_clap_plugin_new(const clap_host_t *host);
 
 enum { ZANE_CLAP_CHANNELS = 16, ZANE_CLAP_KEYS = 128 };
 
-/* The last edit of a parameter whose report the host has not taken. */
+/* The state of a parameter that clap still has to send to the host: whether the
+   user's last edit waits, its value, and whether the user holds the parameter's
+   widget. `gesture` is whether clap has sent the start of a gesture without its
+   end, and `ending` whether that gesture has to end before the next event. */
 typedef struct {
   bool waiting;
   double value;
+  bool held, gesture, ending;
 } zane_clap_unreported;
 
 /* One plugin instance. */
@@ -42,14 +46,15 @@ typedef struct {
   const clap_host_gui_t *host_gui;
   const clap_host_timer_support_t *host_timer;
   const clap_host_log_t *host_log;
+  const clap_host_state_t *host_state;
   void *instance;                        /* the `Instance` of design §5 */
   void *audio; /* the `Audio`, or null while the plugin is inactive */
   uint32_t max_frames;
   float *input; /* max_frames samples for each input channel */
   zane_clap_event *events;
   uint32_t event_capacity;
-  /* One for each parameter, and how many of them wait. The calls that convert
-     events use both. */
+  /* One for each parameter, and how many of them clap still has to send. The
+     calls that convert events use both. */
   zane_clap_unreported *unreported;
   uint32_t unreported_count;
   /* Whether the host loaded a state since the last report. */

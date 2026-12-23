@@ -1,0 +1,16 @@
+package clapinfo;
+
+import std.core$;
+
+/// A note that the user plays on a keyboard in the plugin's window.
+type Note = struct {
+	// The MIDI key, from 0 to 127, where 60 is the middle C.
+	key Int;
+	// The MIDI channel, from 0 to 15.
+	channel Int;
+	// From 0 to 1.
+	velocity Float;
+}
+
+Note(key Int, velocity Float) => Note(key, Int(0), velocity);
+Note(key Int, channel Int, velocity Float) => init{ key; channel; velocity; }

@@ -11,6 +11,13 @@ type Audio = #struct {
 	_rate Float;
 	_maxFrames Int;
 	_shown _Shown;
+	// The app's data that the DSP received last.
+	_data _Data;
+	// The DSP's readings after the last block, which main-thread calls read.
+	_readings List[F32];
+	// The revision of the last notes that this DSP does not play, because the
+	// user played them before the activation.
+	_silent Int;
 }
 
 // The values the DSP uses, which main-thread calls read, and the revision of
@@ -20,15 +27,16 @@ type _Shown = struct {
 	revision Int;
 }
 
-/// Makes the DSP and sets each parameter to its value in `request`. The first
-/// block reports the edits not reported before.
-Audio(rate Float, maxFrames Int, request _Request) {
+/// Makes the DSP, hands it the app's data and sets each parameter to its value in
+/// `request`. The first block reports the edits not reported before.
+Audio(rate Float, maxFrames Int, request _Request, data _Data) {
 	dsp ^App.Dsp = App.Dsp(rate, maxFrames);
+	dsp!receive(data.bytes);
 	in(App.Params.list) {
 		(parameter);
 		dsp!automate(parameter.id, request.values:value(parameter.id));
 	}
-	return init{ _dsp = dsp; _rate = rate; _maxFrames = maxFrames; _shown = _Shown(request.values, request.reported); }
+	return init{ _dsp = dsp; _rate = rate; _maxFrames = maxFrames; _shown = _Shown(request.values, request.reported); _data = data; _readings = List(F32); _silent = request.revision; }
 }
 
 _Shown(values App.Params, revision Int) => init{ values; revision; }
@@ -45,6 +53,9 @@ type _Event = struct {
 	// The parameter's value or the note's velocity.
 	value Float;
 }
+
+// The event of a note that the user starts or ends in the plugin's window.
+_Event(action Int, note clapinfo$Note) => init{ action; time = Int(0); id = note.key; channel = note.channel; value = note.velocity; }
 
 // The actions of events, as `native/exports.h` numbers them.
 _automation Int(0);
@@ -96,8 +107,8 @@ Int _min(left Int, right Int) {
 	return right;
 }
 
-// Hands the DSP the edits and loads of the main thread since the last call,
-// and returns the edits, which clap reports to the host.
+// Hands the DSP the edits, the loads and the notes of the main thread since the
+// last call, and returns what clap reports to the host.
 List[_Report] _follow(this Audio, request _Request) mut {
 	reports List[_Report] = request:_edited(this._shown.revision);
 	loaded Bool = this._shown.revision < request.loaded;
@@ -106,6 +117,12 @@ List[_Report] _follow(this Audio, request _Request) mut {
 		if(loaded or this._shown.revision < request.edits[i]) {
 			id Int = App.Params.list[i].id;
 			this._dsp!automate(id, request.values:value(id));
+		}
+	}
+	in(request.notes) {
+		(note);
+		if(this._shown.revision < note.revision and this._silent < note.revision) {
+			this!_handle(note.event);
 		}
 	}
 	this._shown.revision = request.revision;
@@ -143,12 +160,29 @@ List[F32] _process(this Audio, total Int, input List[F32], events List[_Event]) 
 }
 
 activate ^Audio(this Instance, rate @primitives$F64, maxFrames @primitives$I64) {
-	return Audio(Float(rate), Int(maxFrames), this._request);
+	return Audio(Float(rate), Int(maxFrames), this._request, this._data);
 } export "zane_clap_activate";
 
 deactivate @primitives$Unit(audio ^Audio) {
 	return @primitives$Unit();
 } export "zane_clap_deactivate";
+
+// Follows the main thread's request and data. The main thread may change both
+// between the two reads. The next block then follows them, so no block mixes the
+// parts of two states.
+List[_Report] _catchUp(this Audio, request _Request, data _Data) mut {
+	if(~(request.data == data.revision)) {
+		return List(_Report);
+	}
+	if(~(data.revision == this._data.revision)) {
+		this._data = data;
+		this._dsp!receive(data.bytes);
+	}
+	if(request.revision == this._shown.revision) {
+		return List(_Report);
+	}
+	return this!_follow(request);
+}
 
 // What one block gives the host.
 type _Block = struct {
@@ -160,21 +194,23 @@ _Block(samples List[F32], reports List[_Report]) => init{ samples; reports; }
 
 process _Block(this Audio, instance Instance, frames @primitives$I64, input List[F32], events List[_Event]) mut {
 	reports List[_Report] = List(_Report);
-	// Reading the revision alone copies no list.
-	if(~(instance._request.revision == this._shown.revision)) {
-		reports = this!_follow(instance._request);
+	// Reading the revisions alone copies no list.
+	if(~(instance._data.revision == this._data.revision and instance._request.revision == this._shown.revision)) {
+		reports = this!_catchUp(instance._request, instance._data);
 	}
 	samples List[F32] = this!_process(Int(frames), input, events);
 	in(App.Params.list) {
 		(parameter);
 		this._shown.values!set(parameter.id, this._dsp:value(parameter.id));
 	}
+	this._readings = this._dsp:readings();
 	return _Block(samples, reports);
 } export "zane_clap_process";
 
-// A new DSP takes over the values and holds no sound from before.
+// A new DSP takes over the data and the values, and holds no sound from before.
 reset @primitives$Unit(this Audio) mut {
 	dsp ^App.Dsp = App.Dsp(this._rate, this._maxFrames);
+	dsp!receive(this._data.bytes);
 	in(App.Params.list) {
 		(parameter);
 		dsp!automate(parameter.id, this._dsp:value(parameter.id));

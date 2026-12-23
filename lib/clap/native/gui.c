@@ -73,9 +73,24 @@ static bool start_timer(zane_clap_plugin *state) {
   return state->ticking;
 }
 
+/* A host that processes no audio receives the user's edits through a flush. An
+   edit marks the project as changed by itself, and the app's data does not. */
+static void tell(zane_clap_plugin *state, zane_clap_change change) {
+  if (change.edited && state->host_params != NULL) state->host_params->request_flush(state->host);
+  if (change.unsaved && state->host_state != NULL) state->host_state->mark_dirty(state->host);
+}
+
+/* Ends the user's drag before the window stops receiving events. */
+static void let_go(zane_clap_plugin *state) {
+  tell(state, zane_clap_let_go(state->instance));
+}
+
 void zane_clap_gui_end(zane_clap_plugin *state) {
   stop_timer(state);
-  if (state->window) zane_clap_gui_close(state->instance);
+  if (state->window) {
+    let_go(state);
+    zane_clap_gui_close(state->instance);
+  }
   state->window = state->gui = false;
 }
 
@@ -84,16 +99,16 @@ void zane_clap_gui_end(zane_clap_plugin *state) {
 void zane_clap_plugin_frame(const clap_plugin_t *plugin) {
   zane_clap_plugin *state = zane_clap_state_of(plugin);
   zane_clap_sync(state);
+  if (state->audio != NULL) zane_clap_hear(state->instance, state->audio);
   zane_clap_frame_result result = zane_clap_frame(state->instance, now());
   /* The next call into Zane may free the text, and the host may flush during
-     `request_flush`. */
+     `tell`. */
   bool failed = result.failure.bytes.items.count > 0;
   if (failed) zane_clap_log(state, result.failure);
-  /* A host that processes no audio receives the edit through a flush. */
-  if (result.edited && state->host_params != NULL)
-    state->host_params->request_flush(state->host);
+  tell(state, result.change);
   if (!failed && (result.open || !state->window)) return;
   stop_timer(state);
+  let_go(state);
   zane_clap_gui_close(state->instance);
   state->window = false;
   /* The host may destroy the GUI during the call. */
@@ -218,6 +233,7 @@ static bool CLAP_ABI gui_show(const clap_plugin_t *plugin) {
 static bool CLAP_ABI gui_hide(const clap_plugin_t *plugin) {
   zane_clap_plugin *state = zane_clap_state_of(plugin);
   if (!state->window) return false;
+  let_go(state);
   zane_clap_gui_hide(state->instance, true);
   stop_timer(state);
   return true;

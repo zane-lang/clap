@@ -2,88 +2,208 @@ package widgets;
 
 import std.core$;
 import std.math;
-import tessera.gui;
+import tessera.gui$;
 
-/// A rotary knob for a value from 0 to 1. Dragging up raises the value, and
-/// a drag of 200 logical pixels covers the whole range.
-type Knob = struct {
+/// A rotary knob for a value from 0 to 1. Dragging up raises the value, and a
+/// drag of 200 logical pixels covers the whole range. A drag with Shift is ten
+/// times finer, the wheel turns the knob in steps, and a double-click sets the
+/// initial value. The arrow keys turn it too while `focused` is true. The parent
+/// sets that field, and a press clears it, as for tessera's `Slider`.
+type Knob[S KnobStyle] = struct {
 	value Float;
-	_dragging Bool;
+	initial Float;
+	// The distance between two values, such as 0.25 for five, or 0 for a knob
+	// without steps.
+	step Float;
+	// Whether the arc starts at the middle, as for a value around 0.
+	bipolar Bool;
+	style S;
+	changed Bool;
+	focused Bool;
+	_turn _Turn;
 }
 
-Knob(value Float) => init{ value = _clamp(value); _dragging = Bool(false); }
+/// The knob's first value is its initial one too.
+Knob[S](value Float, style S KnobStyle) => init{ value = _clamp(value); initial = _clamp(value); step = Float(0); bipolar = Bool(false); style; changed = Bool(false); focused = Bool(false); _turn = _Turn(); }
+Knob[AudioStyle](value Float) => Knob(value, AudioStyle());
 
 /// 48 by 48 logical pixels, where the constraints allow it.
-gui$Size size(this Knob, c gui$Constraints) => c:gui$fit(gui$Size(48, 48));
+Size size(this Knob[S KnobStyle], c Constraints) => c:fit(Size(48, 48));
 
 /// True while the user drags the knob.
-Bool dragging(this Knob) => this._dragging;
+Bool dragging(this Knob[S KnobStyle]) => this._turn.drag.dragging;
 
-gui$Drawn draw(this Knob, size gui$Size, input gui$Input) mut {
-	// The events in order, so only the motion between the press and the
-	// release turns the knob.
-	r gui$Rect = gui$Rect(0, 0, size);
-	at gui$Point = input:gui$pointer() + ~input:gui$mouseDelta();
-	in(input.events) {
-		(e);
-		at = this!_follow(e, at, r);
+Drawn draw(this Knob[S KnobStyle], size Size, input Input) mut {
+	r Rect = Rect(0, 0, size);
+	before Float = this.value;
+	focused Bool = this.focused and ~input:pressed();
+	this.focused = focused;
+	next Float = this._turn!follow(before, this.initial, this.step, Px(Float(200)), Bool(true), r, input, focused);
+	this.value = next;
+	this.changed = ~(next == before);
+	state State{ hovered = input:over(r); held = this._turn.drag.dragging; focused; }
+	dial _Dial(size, Float(3));
+	from Float = Float(0);
+	if(this.bipolar) {
+		from = Float(0.5);
 	}
-	// The scale runs clockwise over three quarters of a turn, from the lower
-	// left to the lower right.
-	start Float = _pi() * 0.75;
-	sweep Float = _pi() * 1.5;
-	center gui$Point = gui$Point(size.width / Float(2), size.height / Float(2));
-	radius gui$Px = _shorterSide(size) / Float(2) - gui$Px(Float(3));
-	if(radius < gui$Px(Float(0))) {
-		radius = gui$Px(Float(0));
+	d Drawn();
+	d!scrolls(r);
+	d!cursor(r, Cursor.upDown);
+	d!circle(dial.center, dial.radius * Float(0.72), this.style:face(state));
+	if(focused) {
+		d!arc(dial.center, dial.radius * Float(0.72), Float(0), Float(6.2831853), 1.5, this.style:fill(state));
 	}
-	d gui$Drawn();
-	d!gui$circle(center, radius * Float(0.72), _face());
-	d!gui$arc(center, radius, start, sweep, 4, _track());
-	d!gui$arc(center, radius, start, sweep * this.value, 4, _lit());
-	angle Float = start + sweep * this.value;
-	tip gui$Point = gui$Point(math$cos(angle) * radius, math$sin(angle) * radius);
-	d!gui$line(center + _scaledPoint(tip, Float(0.3)), center + _scaledPoint(tip, Float(0.6)), 3, _mark());
+	d!_ring(dial, Float(0), Float(1), Px(Float(4)), this.style:track(state));
+	d!_ring(dial, from, next, Px(Float(4)), this.style:fill(state));
+	d!line(dial:at(next, Float(0.3)), dial:at(next, Float(0.6)), 3, this.style:mark(state));
 	return d;
 }
 
-// Applies one event to the knob, and returns the pointer's position after it.
-gui$Point _follow(this Knob, e gui$Event, at gui$Point, r gui$Rect) mut => match (e) {
-	p motion {
-		if(this._dragging) {
-			this.value = _clamp(this.value - (p.y - at.y).value / 200.0);
-		}
-		return p;
-	}
-	c press {
-		if(c.button == gui$MouseButton.left and r:gui$contains(c.at)) {
-			this._dragging = Bool(true);
-		}
-		return c.at;
-	}
-	c release {
-		if(c.button == gui$MouseButton.left) {
-			this._dragging = Bool(false);
-		}
-		return c.at;
-	}
-	[wheel, key, text] => at;
+// The scale of a knob, which runs clockwise over three quarters of a turn, from
+// the lower left to the lower right.
+type _Dial = struct {
+	center Point;
+	radius Px;
 }
 
-gui$Point _scaledPoint(p gui$Point, by Float) => gui$Point(p.x * by, p.y * by);
-
-gui$Px _shorterSide(size gui$Size) {
-	if(size.height < size.width) {
-		return size.height;
-	}
-	return size.width;
+// The largest dial in `size` with `margin` logical pixels around it.
+_Dial(size Size, margin Float) => init{
+	center = Point(size.width / Float(2), size.height / Float(2));
+	radius = _larger(Px(Float(0)), _smaller(size.width, size.height) / Float(2) - Px(margin));
 }
 
-Float _pi() => Float(3.141592653589793);
-Float _clamp(v Float) => math$min(math$max(v, Float(0)), Float(1));
+Float angle(this _Dial, value Float) => _pi() * (value * 1.5 + 0.75);
 
-// The colours of the widgets in tessera's `gui`, which keeps them private.
-gui$Color _track() => gui$Color.rgb(58, 64, 77);
-gui$Color _face() => gui$Color.rgb(38, 42, 52);
-gui$Color _lit() => gui$Color.rgb(86, 156, 255);
-gui$Color _mark() => gui$Color.rgb(236, 239, 244);
+// The point for `value` at the part `part` of the radius.
+Point at(this _Dial, value Float, part Float) {
+	angle Float = this:angle(value);
+	return this.center + Point(this.radius * (math$cos(angle) * part), this.radius * (math$sin(angle) * part));
+}
+
+// The arc between two values.
+Unit _ring(this Drawn, dial _Dial, from Float, to Float, width Px, color Color) mut =>
+	this!arc(dial.center, dial.radius, dial:angle(from), _pi() * 1.5 * (to - from), width, color);
+
+/// A knob drawn from an image that holds one frame for each position, one below
+/// another. The user turns it as a `Knob`.
+type StripKnob = struct {
+	value Float;
+	initial Float;
+	step Float;
+	image Image;
+	// The number of frames.
+	frames Int;
+	changed Bool;
+	focused Bool;
+	_turn _Turn;
+}
+
+/// The GPU takes images of at most 8192 pixels a side, which limits the frames.
+StripKnob(value Float, image Image, frames Int) => init{ value = _clamp(value); initial = _clamp(value); step = Float(0); image; frames = math$max(frames, Int(1)); changed = Bool(false); focused = Bool(false); _turn = _Turn(); }
+
+/// The size of one frame, where the constraints allow it.
+Size size(this StripKnob, c Constraints) => c:fit(Size(this.image.width, this.image.height / Float(this.frames)));
+
+Bool dragging(this StripKnob) => this._turn.drag.dragging;
+
+Drawn draw(this StripKnob, size Size, input Input) mut {
+	r Rect = Rect(0, 0, size);
+	before Float = this.value;
+	focused Bool = this.focused and ~input:pressed();
+	this.focused = focused;
+	next Float = this._turn!follow(before, this.initial, this.step, Px(Float(200)), Bool(true), r, input, focused);
+	this.value = next;
+	this.changed = ~(next == before);
+	frame Float = math$floor(next * Float(this.frames - 1) + 0.5);
+	// The whole image moves, and the edge of the drawing cuts it to one frame.
+	strip Drawn();
+	strip!image(this.image, Rect(Px(Float(0)), ~(size.height * frame), size.width, size.height * Float(this.frames)));
+	d Drawn();
+	d!scrolls(r);
+	d!cursor(r, Cursor.upDown);
+	d!add(r, strip);
+	return d;
+}
+
+/// How far a modulation moves a knob or a fader. `amount` runs from -1 to 1 of
+/// the control's range, and the mark runs from the control's value `base`. A ring
+/// goes around a knob: the parent gives the knob the middle, 6 logical pixels
+/// inside. A bar goes beside a fader.
+type ModRange[S KnobStyle] = struct {
+	base Float;
+	amount Float;
+	ring Bool;
+	style S;
+	changed Bool;
+	_turn _Turn;
+}
+
+ModRange[S](base Float, amount Float, ring Bool, style S KnobStyle) => init{ base; amount; ring; style; changed = Bool(false); _turn = _Turn(); }
+ModRange[AudioStyle](base Float, amount Float, ring Bool) => ModRange(base, amount, ring, AudioStyle());
+
+/// 60 by 60 logical pixels for a ring, or 8 by 160 for a bar, where the
+/// constraints allow it.
+Size size(this ModRange[S KnobStyle], c Constraints) {
+	if(this.ring) {
+		return c:fit(Size(60, 60));
+	}
+	return c:fit(Size(8, 160));
+}
+
+Bool dragging(this ModRange[S KnobStyle]) => this._turn.drag.dragging;
+
+Drawn draw(this ModRange[S KnobStyle], size Size, input Input) mut {
+	r Rect = Rect(0, 0, size);
+	dial _Dial(size, Float(2));
+	own Input = input;
+	if(this.ring) {
+		own = _onRing(input, dial);
+	}
+	before Float = this.amount;
+	along Px = Px(Float(400));
+	if(~this.ring) {
+		along = _larger(size.height * Float(2), Px(Float(1)));
+	}
+	// The amount from -1 to 1 as a position from 0 to 1.
+	next Float = this._turn!follow((before + 1.0) / 2.0, Float(0.5), Float(0), along, Bool(true), r, own, Bool(false)) * 2.0 - 1.0;
+	this.changed = Float(0.000001) < math$abs(next - before);
+	if(this.changed) {
+		this.amount = next;
+	}
+	to Float = _clamp(this.base + this.amount);
+	state State{ hovered = own:over(r); held = this._turn.drag.dragging; }
+	d Drawn();
+	d!scrolls(r);
+	if(this.ring) {
+		d!_ring(dial, Float(0), Float(1), Px(Float(3)), this.style:track(state):fade(Float(0.6)));
+		d!_ring(dial, this.base, to, Px(Float(3)), this.style:thumb(state));
+		return d;
+	}
+	top Float = Float(1) - math$max(this.base, to);
+	d!rect(r, Radii(2), this.style:track(state):fade(Float(0.6)));
+	d!rect(Rect(Px(Float(0)), size.height * top, size.width, size.height * math$abs(to - this.base)), Radii(2), this.style:thumb(state));
+	return d;
+}
+
+// The input without the presses and the scrolling inside the ring, which belong
+// to the knob there.
+Input _onRing(input Input, dial _Dial) {
+	kept Input = input;
+	kept.events = List(Event);
+	inner Px = dial.radius - Px(Float(4));
+	least Float = inner.value * inner.value;
+	outside Bool = least < _apart(input:pointer(), dial.center);
+	in(input.events) {
+		(e);
+		keeps Bool = match (e) {
+			c press => least < _apart(c.at, dial.center);
+			w wheel => outside;
+			[motion, release, key, text, paste, modifiers, drop, picked] => Bool(true);
+		}
+		if(keeps) {
+			kept.events!push(e);
+		}
+	}
+	return kept;
+}

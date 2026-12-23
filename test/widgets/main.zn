@@ -7,6 +7,19 @@ import widgets;
 Unit?@primitives$String main(console @capabilities$Console, files @capabilities$Filesystem) {
 	checks Checks(console, files);
 	checks!knobs();
+	checks!scales();
+	checks!ranges();
+	checks!strips();
+	checks!faders();
+	checks!parameters();
+	checks!surfaces();
+	checks!curves();
+	checks!bars();
+	checks!keyboards();
+	checks!rolls();
+	checks!meters();
+	checks!pitches();
+	checks!scopes();
 	return checks:finish() ? message {
 		abort message;
 	}
@@ -14,7 +27,7 @@ Unit?@primitives$String main(console @capabilities$Console, files @capabilities$
 
 Unit knobs(this Checks) mut {
 	size gui$Size(48, 48);
-	knob widgets$Knob = widgets$Knob(Float(0.25));
+	knob widgets$Knob[widgets$AudioStyle] = widgets$Knob(Float(0.25));
 	this!check(sameSize(knob:widgets$size(gui$Constraints.loose(gui$Size(200, 200))), size), "a knob has a natural size");
 	this!golden("knob", shown(knob!widgets$draw(size, idle()), size));
 
@@ -31,7 +44,7 @@ Unit knobs(this Checks) mut {
 	this!check(~knob:widgets$dragging() and knob.value == Float(1), "a release outside the knob ends the drag");
 	// A whole gesture in one frame: only the motion between the press and
 	// the release counts.
-	quick widgets$Knob = widgets$Knob(Float(0));
+	quick widgets$Knob[widgets$AudioStyle] = widgets$Knob(Float(0));
 	left gui$MouseButton = gui$MouseButton.left;
 	quick!widgets$draw(size, gui$Input(gui$Point(24, 200), List([
 		gui$Event.motion(gui$Point(24, 24)),
@@ -41,19 +54,35 @@ Unit knobs(this Checks) mut {
 		gui$Event.motion(gui$Point(24, ~200))
 	]), Float(0), Float(0)));
 	this!check(quick.value == Float(0.25) and ~quick:widgets$dragging(), "a knob turns only between press and release");
-	outside widgets$Knob = widgets$Knob(Float(0.5));
+	outside widgets$Knob[widgets$AudioStyle] = widgets$Knob(Float(0.5));
 	outside!widgets$draw(size, clickFrame(gui$Point(60, 24), Bool(true)));
 	this!check(~outside:widgets$dragging(), "a press outside the knob starts nothing");
 	other gui$Input = gui$Input(gui$Point(24, 24), List([
-		gui$Event.press(gui$Click(gui$Point(24, 24), gui$MouseButton.right)),
-		gui$Event.wheel(gui$Point(0, 48))
+		gui$Event.press(gui$Click(gui$Point(24, 24), gui$MouseButton.right))
 	]), Float(0), Float(0));
 	outside!widgets$draw(size, other);
-	this!check(~outside:widgets$dragging() and outside.value == Float(0.5), "the right button and the wheel leave the knob alone");
+	this!check(~outside:widgets$dragging() and outside.value == Float(0.5), "the right button leaves the knob alone");
+	outside!widgets$draw(size, wheelFrame(gui$Point(24, 24), ~Float(96)));
+	this!check(outside.value == Float(0.54) and outside.changed, "the wheel turns the knob");
+	outside!widgets$draw(size, pressFrame(gui$Point(24, 24), Int(2)));
+	outside!widgets$draw(size, clickFrame(gui$Point(24, 24), Bool(false)));
+	this!check(outside.value == Float(0.5), "a double-click sets the initial value");
 
 	// The dial fits the shorter side, so a wide space shows it whole.
 	wide gui$Size(80, 32);
 	this!golden("knob-wide", shown(outside!widgets$draw(wide, idle()), wide));
+
+	middle widgets$Knob[widgets$AudioStyle] = widgets$Knob(Float(0.5));
+	middle.bipolar = Bool(true);
+	middle.step = Float(0.25);
+	middle!widgets$draw(size, clickFrame(gui$Point(24, 24), Bool(true)));
+	middle!widgets$draw(size, dragFrame(gui$Point(24, 24), gui$Point(24, 0)));
+	this!check(middle.value == Float(0.5), "a drag below half a step moves nothing");
+	middle!widgets$draw(size, dragFrame(gui$Point(24, 0), gui$Point(24, ~16)));
+	this!check(middle.value == Float(0.75), "a slow drag reaches the next step");
+	middle!widgets$draw(size, clickFrame(gui$Point(24, ~16), Bool(false)));
+	middle.focused = Bool(true);
+	this!golden("knob-bipolar", shown(middle!widgets$draw(size, idle()), size));
 
 	this!check(widgets$Knob(Float(3)).value == Float(1) and widgets$Knob(Float(~1)).value == Float(0), "a knob starts within its range");
 	return Unit();
@@ -74,6 +103,14 @@ gui$Input clickFrame(at gui$Point, down Bool) {
 	}
 	return gui$Input(at, events, Float(0), Float(0));
 }
+
+// A frame with a press, the last of `count` in a row.
+gui$Input pressFrame(at gui$Point, count Int) =>
+	gui$Input(at, List([gui$Event.press(gui$Click(at, gui$MouseButton.left, count))]), Float(0), Float(0));
+
+// A frame in which the user scrolls down by `by` at `at`.
+gui$Input wheelFrame(at gui$Point, by Float) =>
+	gui$Input(at, List([gui$Event.wheel(gui$Point(gui$Px(Float(0)), gui$Px(by)))]), Float(0), Float(0));
 
 // A frame in which the pointer moves.
 gui$Input dragFrame(from gui$Point, to gui$Point) =>

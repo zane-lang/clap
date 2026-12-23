@@ -1,0 +1,532 @@
+package test;
+
+import std.core$;
+import std.math;
+import tessera.gui;
+import clapinfo;
+import signal;
+import widgets;
+
+// The checks of the controls.
+
+Bool near(a Float, b Float) => math$abs(a - b) < 0.0001;
+
+/// Puts `child` on a dark background with a margin of 8.
+gui$Drawn framed(child gui$Drawn, size gui$Size) {
+	d gui$Drawn();
+	d!gui$rect(gui$Rect(gui$Point(0, 0), outer(size)), gui$Color.rgb(24, 26, 32));
+	d!gui$add(gui$Rect(gui$Point(8, 8), size), child);
+	return d;
+}
+
+gui$Size outer(size gui$Size) => gui$Size(size.width + gui$Px(Float(16)), size.height + gui$Px(Float(16)));
+
+Unit scales(this Checks) mut {
+	level widgets$Scale = widgets$Scale.decibels(~Float(60), Float(6));
+	this!check(near(level:widgets$value(Float(1)), Float(6)) and near(level:widgets$value(Float(0)), ~Float(60)), "a scale runs between its ends");
+	this!check(near(level:widgets$value(level:widgets$position(~Float(12))), ~Float(12)) and 0.75 < level:widgets$position(Float(0)), "a fader spreads the upper levels");
+	this!check(level:widgets$text(~Float(6)) == "-6.0 dB" and level:widgets$text(~Float(60)) == "-inf dB", "the lowest level is silence");
+	tone widgets$Scale = widgets$Scale.frequency(Float(20), Float(20480));
+	this!check(near(tone:widgets$value(Float(0.5)), Float(640)) and near(tone:widgets$position(Float(640)), Float(0.5)), "each octave takes the same space");
+	this!check(tone:widgets$text(Float(440)) == "440 Hz" and tone:widgets$text(Float(1250)) == "1.25 kHz", "a high frequency shows in kilohertz");
+	wide widgets$Scale = widgets$Scale.frequency(Float(20), Float(20000));
+	this!check(wide:widgets$text(wide:widgets$value(Float(0.5))) == "632 Hz", "a frequency scale is logarithmic");
+	this!check(tone:widgets$parse("2.5k", Float(1)) == Float(2500) and tone:widgets$parse("loud", Float(33)) == Float(33) and tone:widgets$parse("90000 Hz", Float(1)) == Float(20480), "a scale reads what the user types");
+	this!check(tone:widgets$parse("k", Float(33)) == Float(33) and tone:widgets$parse("-", Float(33)) == Float(33) and level:widgets$parse("info", Float(3)) == Float(3), "a text without a number changes nothing");
+	this!check(level:widgets$parse("-inf dB", Float(3)) == ~Float(60) and tone:widgets$parse("-inf", Float(33)) == Float(33), "only decibels go down to silence");
+	this!check(widgets$Scale.linear(Float(2), Float(2), "", Int(0)):widgets$ticks():size() == 1, "a scale of one value has one mark");
+	parts List[widgets$Mark] = widgets$marksOf(widgets$Scale.linear(Float(0), Float(1), "", Int(2)));
+	this!check(parts[1].text == "0" and parts[2].text == "0.25" and parts[3].text == "0.5" and parts[5].text == "1", "a mark has the decimal places it needs, not " + parts[2].text);
+	steps widgets$Scale = widgets$Scale.stepped(Float(1), Float(5));
+	this!check(steps:widgets$value(Float(0.6)) == Float(3) and steps:widgets$step() == Float(0.25) and steps:widgets$text(Float(3)) == "3", "a stepped scale has whole numbers");
+	return Unit();
+}
+
+Unit ranges(this Checks) mut {
+	size gui$Size(60, 60);
+	knob widgets$Knob[widgets$AudioStyle] = widgets$Knob(Float(0.5));
+	range widgets$ModRange[widgets$AudioStyle] = widgets$ModRange(Float(0.5), Float(0.25), Bool(true));
+	inside gui$Rect(6, 6, 48, 48);
+	d gui$Drawn = range!widgets$draw(size, idle());
+	d!gui$add(inside, knob!widgets$draw(inside:gui$size(), idle()));
+	this!golden("mod-range", shown(framed(d, size), outer(size)));
+	range!widgets$draw(size, clickFrame(gui$Point(30, 30), Bool(true)));
+	this!check(~range:widgets$dragging(), "a press on the knob leaves the ring alone");
+	range!widgets$draw(size, clickFrame(gui$Point(30, 3), Bool(true)));
+	range!widgets$draw(size, dragFrame(gui$Point(30, 3), gui$Point(30, 103)));
+	this!check(near(range.amount, ~Float(0.25)), "a drag on the ring changes the amount");
+	bar widgets$ModRange[widgets$AudioStyle] = widgets$ModRange(Float(0.5), Float(0.25), Bool(false));
+	bar!widgets$draw(gui$Size(8, 100), clickFrame(gui$Point(4, 50), Bool(true)));
+	bar!widgets$draw(gui$Size(8, 100), dragFrame(gui$Point(4, 50), gui$Point(4, 25)));
+	this!check(near(bar.amount, Float(0.5)), "a drag along the bar follows the pointer");
+	bar!widgets$draw(gui$Size(8, 0), dragFrame(gui$Point(4, 25), gui$Point(4, 25)));
+	bar!widgets$draw(gui$Size(8, 100), dragFrame(gui$Point(4, 25), gui$Point(4, 50)));
+	this!check(near(bar.amount, Float(0.25)), "a bar without a height keeps the drag, not " + String(bar.amount));
+	return Unit();
+}
+
+/// Draws a knob from an image with four frames of one colour each.
+Unit strips(this Checks) mut {
+	reds List[Int] = List([Int(0), Int(80), Int(160), Int(240)]);
+	bytes List[U8] = List(U8);
+	loop(256) {
+		(i);
+		bytes!push(U8.wrap(reds[(i - 1) / 64 + 1]));
+		bytes!push(U8(0));
+		bytes!push(U8(0));
+		bytes!push(U8(255));
+	}
+	table gui$CpuRenderer();
+	image gui$Image = table!gui$load(gui$Pixels(8, 32, bytes));
+	knob widgets$StripKnob = widgets$StripKnob(Float(0.7), image, Int(4));
+	size gui$Size = knob:widgets$size(gui$Constraints.loose(gui$Size(100, 100)));
+	this!check(size.width.value == Float(8) and size.height.value == Float(8), "a knob from an image has the size of one frame");
+	pixels gui$Pixels = table:gui$render(knob!widgets$draw(size, idle()), size, Float(1));
+	this!check(Int(pixels.rgba[145]) == 160, "the image shows the frame nearest to the value");
+	knob!widgets$draw(size, wheelFrame(gui$Point(4, 4), Float(~480)));
+	this!check(near(knob.value, Float(0.9)), "the wheel turns a knob from an image");
+	return Unit();
+}
+
+/// Draws `child` at (x, y).
+gui$Drawn put(on gui$Drawn, x Int, y Int, size gui$Size, child gui$Drawn) {
+	d gui$Drawn = on;
+	d!gui$add(gui$Rect(gui$Px(Float(x)), gui$Px(Float(y)), size), child);
+	return d;
+}
+
+/// An input with a shifted drag, whose modifier event comes first.
+gui$Input shifted(from gui$Point, to gui$Point) {
+	held gui$Modifiers = gui$Modifiers{}
+	held.shift = Bool(true);
+	return gui$Input(from, List([gui$Event.modifiers(held), gui$Event.motion(to)]), Float(0), Float(0));
+}
+
+Unit faders(this Checks) mut {
+	size gui$Size(28, 120);
+	scale widgets$Scale = widgets$Scale.decibels(~Float(60), Float(6));
+	fader widgets$Fader[widgets$AudioStyle] = widgets$Fader(scale:widgets$position(Float(0)));
+	fader!widgets$draw(size, clickFrame(gui$Point(14, 100), Bool(true)));
+	start Float = fader.value;
+	this!check(fader:widgets$dragging() and start == scale:widgets$position(Float(0)), "a press moves no fader");
+	fader!widgets$draw(size, dragFrame(gui$Point(14, 100), gui$Point(14, 125)));
+	this!check(near(fader.value, start - 0.25), "a fader follows the pointer");
+	fader!widgets$draw(size, shifted(gui$Point(14, 125), gui$Point(14, 105)));
+	this!check(near(fader.value, start - 0.23), "Shift makes a drag ten times finer");
+	fader!widgets$draw(size, clickFrame(gui$Point(14, 105), Bool(false)));
+	marks widgets$Marks[widgets$AudioStyle] = widgets$Marks(widgets$marksOf(scale), Bool(false));
+	d gui$Drawn = put(gui$Drawn(), 0, 0, size, fader!widgets$draw(size, idle()));
+	side gui$Size(40, 120);
+	d = put(d, 30, 0, side, marks!widgets$draw(side, idle()));
+
+	bend widgets$PitchWheel[widgets$AudioStyle] = widgets$PitchWheel();
+	wheel gui$Size(28, 96);
+	bend!widgets$draw(wheel, clickFrame(gui$Point(14, 48), Bool(true)));
+	d = put(d, 80, 0, wheel, bend!widgets$draw(wheel, dragFrame(gui$Point(14, 48), gui$Point(14, 29.5))));
+	this!check(near(bend.value, Float(0.5)), "a drag bends the pitch");
+	bend!widgets$draw(wheel, clickFrame(gui$Point(14, 30), Bool(false)));
+	this!check(bend.value == Float(0) and bend.changed, "the pitch wheel returns to its middle");
+	bend!widgets$draw(wheel, wheelFrame(gui$Point(14, 30), Float(96)));
+	this!check(bend.value == Float(0), "the scroll wheel bends no pitch");
+	modulation widgets$ModWheel[widgets$AudioStyle] = widgets$ModWheel(Float(0));
+	modulation!widgets$draw(wheel, clickFrame(gui$Point(14, 80), Bool(true)));
+	modulation!widgets$draw(wheel, dragFrame(gui$Point(14, 80), gui$Point(14, 43)));
+	d = put(d, 112, 0, wheel, modulation!widgets$draw(wheel, clickFrame(gui$Point(14, 43), Bool(false))));
+	this!check(near(modulation.value, Float(0.5)), "the modulation wheel stays");
+
+	ring gui$Size(88, 88);
+	tone widgets$Scale = widgets$Scale.frequency(Float(100), Float(10000));
+	around widgets$Marks[widgets$AudioStyle] = widgets$Marks(widgets$marksOf(tone), Bool(true));
+	knob widgets$Knob[widgets$AudioStyle] = widgets$Knob(tone:widgets$position(Float(1000)));
+	d = put(d, 150, 0, ring, around!widgets$draw(ring, idle()));
+	d = put(d, 170, 20, gui$Size(48, 48), knob!widgets$draw(gui$Size(48, 48), idle()));
+	all gui$Size(240, 120);
+	this!golden("faders", shown(framed(d, all), outer(all)));
+	return Unit();
+}
+
+Unit parameters(this Checks) mut {
+	size gui$Size(40, 22);
+	toggle widgets$ParamToggle[widgets$AudioStyle] = widgets$ParamToggle(Float(0));
+	toggle!widgets$draw(size, clickFrame(gui$Point(20, 10), Bool(true)));
+	this!check(toggle.value == Float(1) and toggle.changed, "a press switches the parameter");
+	toggle!widgets$draw(size, idle());
+	this!check(~toggle.changed, "a switch changes once");
+	toggle.value = Float(0);
+	toggle!widgets$draw(size, idle());
+	this!check(~toggle.changed and ~toggle.toggle.on, "a switch follows the host");
+
+	shapes widgets$ParamSelect[widgets$AudioStyle] = widgets$ParamSelect(List([String("Sine"), String("Square"), String("Saw")]), Float(2));
+	field gui$Size(100, 28);
+	shapes.select.focused = Bool(true);
+	shapes!widgets$draw(field, keyFrame(gui$KeyPress.up));
+	this!check(shapes.value == Float(1) and shapes.changed, "a choice sets the parameter's number");
+	shapes.select.focused = Bool(false);
+	d gui$Drawn = put(gui$Drawn(), 0, 0, field, shapes!widgets$draw(field, idle()));
+
+	box widgets$ValueBox[widgets$AudioStyle] = widgets$ValueBox(Float(0.5), widgets$Scale.frequency(Float(20), Float(20480)));
+	box!widgets$draw(field, clickFrame(gui$Point(50, 14), Bool(true)));
+	box!widgets$draw(field, dragFrame(gui$Point(50, 14), gui$Point(50, ~6)));
+	this!check(near(box.value, Float(0.6)) and box:widgets$dragging(), "a drag changes the number");
+	box!widgets$draw(field, clickFrame(gui$Point(50, ~6), Bool(false)));
+	d = put(d, 110, 0, field, box!widgets$draw(field, idle()));
+	box!widgets$draw(field, pressFrame(gui$Point(50, 14), Int(2)));
+	box!widgets$draw(field, typeFrame("2k"));
+	box!widgets$draw(field, keyFrame(gui$KeyPress.enter));
+	this!check(near(box.scale:widgets$value(box.value), Float(2000)), "the user types a value after a double-click");
+	this!check(~box:widgets$dragging(), "a double-click leaves no drag behind");
+
+	bar widgets$PresetBar[widgets$AudioStyle] = widgets$PresetBar(List([String("Warm keys"), String("Glass"), String("Bass")]), Int(1));
+	wide gui$Size(200, 28);
+	d = put(d, 220, 0, wide, bar!widgets$draw(wide, idle()));
+	bar!widgets$draw(wide, clickFrame(gui$Point(10, 14), Bool(true)));
+	bar!widgets$draw(wide, clickFrame(gui$Point(10, 14), Bool(false)));
+	this!check(bar:widgets$chosen() == 3 and bar.changed, "the preset before the first is the last");
+	bar!widgets$draw(wide, clickFrame(gui$Point(190, 14), Bool(true)));
+	bar!widgets$draw(wide, clickFrame(gui$Point(190, 14), Bool(false)));
+	this!check(bar:widgets$chosen() == 1, "the preset after the last is the first");
+
+	facts List[clapinfo$Parameter] = List([
+		clapinfo$Parameter{id = 4; name = "Cutoff"; min = 0.0; max = 100.0; default = 50.0;},
+		clapinfo$Parameter{id = 9; name = "Bypass"; min = 0.0; max = 1.0; default = 1.0; stepped = true;},
+		clapinfo$Parameter{id = 2; name = "Voices"; min = 1.0; max = 5.0; default = 3.0; stepped = true;}
+	]);
+	list widgets$ParamList[widgets$AudioStyle] = widgets$ParamList(facts);
+	rows gui$Size = list:widgets$size(gui$Constraints.loose(gui$Size(420, 400)));
+	d = put(d, 0, 40, rows, list!widgets$draw(rows, idle()));
+	all gui$Size = gui$Size(gui$Px(Float(420)), rows.height + gui$Px(Float(40)));
+	this!golden("parameters", shown(framed(d, all), outer(all)));
+	this!check(list:widgets$value(4) == Float(50) and list:widgets$value(9) == Float(1) and list:widgets$value(8) == Float(0), "the list starts with the default values");
+	list!widgets$draw(rows, clickFrame(gui$Point(140, 18), Bool(true)));
+	this!check(list:widgets$held():size() == 1 and list:widgets$held()[1] == 4, "the list names the parameter that the user holds");
+	pressed Float = list:widgets$value(4);
+	list!widgets$set(4, Float(99));
+	this!check(pressed < 50.0 and list:widgets$value(4) == pressed, "a held control ignores the host");
+	list!widgets$draw(rows, clickFrame(gui$Point(140, 18), Bool(false)));
+	list!widgets$set(4, Float(99));
+	this!check(list:widgets$value(4) == Float(99) and list:widgets$held():size() == 0, "a free control follows the host");
+	third gui$Px = rows.height * Float(0.84);
+	list!widgets$draw(rows, wheelFrame(gui$Point(gui$Px(Float(180)), third), ~Float(48)));
+	this!check(list:widgets$value(2) == Float(4), "a stepped parameter moves by whole numbers");
+	low gui$Size = gui$Size(rows.width, rows.height / Float(3));
+	list!widgets$draw(low, clickFrame(gui$Point(140, 18), Bool(true)));
+	list!widgets$draw(low, wheelFrame(gui$Point(20, 18), Float(480)));
+	this!check(list:widgets$held():size() == 1, "a control keeps its drag while its row is out of view");
+	list!widgets$draw(low, clickFrame(gui$Point(140, 18), Bool(false)));
+	this!check(list:widgets$held():size() == 0, "a release ends the drag of a row out of view");
+	return Unit();
+}
+
+gui$Input keyFrame(code Int) => gui$Input(gui$Point(~1000, ~1000), List([gui$Event.key(gui$KeyPress(code, Bool(true)))]), Float(0), Float(0));
+gui$Input typeFrame(text String) => gui$Input(gui$Point(~1000, ~1000), List([gui$Event.text(text)]), Float(0), Float(0));
+
+Unit surfaces(this Checks) mut {
+	size gui$Size(100, 100);
+	pad widgets$XYPad[widgets$AudioStyle] = widgets$XYPad(Float(0.5), Float(0.25));
+	d gui$Drawn = put(gui$Drawn(), 0, 0, size, pad!widgets$draw(size, idle()));
+	pad!widgets$draw(size, clickFrame(gui$Point(9, 9), Bool(true)));
+	this!check(pad.x == Float(0) and pad.y == Float(1) and pad:widgets$dragging(), "a press puts the point under the pointer");
+	pad!widgets$draw(size, dragFrame(gui$Point(9, 9), gui$Point(50, 50)));
+	this!check(near(pad.x, Float(0.5)) and near(pad.y, Float(0.5)), "the point follows the pointer");
+	pad!widgets$draw(size, pressFrame(gui$Point(20, 20), Int(2)));
+	this!check(pad.x == Float(0.5) and pad.y == Float(0.25), "a double-click puts the point back");
+
+	envelope widgets$Envelope[widgets$AudioStyle] = widgets$Envelope(Float(0.5), Float(0.5), Float(0.6), Float(0.5));
+	shape gui$Size(218, 98);
+	d = put(d, 110, 0, shape, envelope!widgets$draw(shape, idle()));
+	this!golden("surfaces", shown(framed(d, gui$Size(330, 100)), outer(gui$Size(330, 100))));
+	// The curve's field starts at 9 and is 200 by 80, so the attack ends at 39.
+	envelope!widgets$draw(shape, clickFrame(gui$Point(39, 9), Bool(true)));
+	this!check(envelope:widgets$held():size() == 1 and envelope:widgets$held()[1] == 1, "the user holds the attack");
+	envelope!widgets$draw(shape, dragFrame(gui$Point(39, 9), gui$Point(54, 40)));
+	this!check(near(envelope.attack, Float(0.75)) and envelope.sustain == Float(0.6), "a drag to the right makes the attack longer");
+	envelope!widgets$draw(shape, clickFrame(gui$Point(54, 40), Bool(false)));
+	envelope!widgets$draw(shape, clickFrame(gui$Point(84, 41), Bool(true)));
+	envelope!widgets$draw(shape, dragFrame(gui$Point(84, 41), gui$Point(84, 61)));
+	this!check(near(envelope.sustain, Float(0.35)) and envelope:widgets$held():size() == 2, "the second point sets the sustain too");
+	return Unit();
+}
+
+Unit curves(this Checks) mut {
+	size gui$Size(216, 116);
+	curve widgets$Curve[widgets$AudioStyle] = widgets$Curve(List([widgets$CurvePoint(Float(0), Float(0), ~Float(0.5)), widgets$CurvePoint(Float(0.5), Float(1), Float(0.4)), widgets$CurvePoint(Float(1), Float(0.25))]));
+	numbers List[Float] = clapinfo$numbersOf(clapinfo$bytesOf(widgets$curveNumbers(curve.points)));
+	read List[widgets$CurvePoint] = widgets$curvePoints(numbers);
+	this!check(read:size() == 3 and read[1].bend == ~Float(0.5) and read[2].x == Float(0.5) and read[3].y == Float(0.25), "a curve's points survive a save");
+	this!check(clapinfo$numbersOf(String("1 x "):bytes()):size() == 0 and clapinfo$numbersOf(String("1 2"):bytes()):size() == 0 and clapinfo$numbersOf(List(U8)):size() == 0, "bytes that hold no numbers give none");
+	d gui$Drawn = put(gui$Drawn(), 0, 0, size, curve!widgets$draw(size, idle()));
+	this!check(widgets$curveAt(curve.points, Float(0)) == Float(0) and near(widgets$curveAt(curve.points, Float(0.5)), Float(1)) and 0.5 < widgets$curveAt(curve.points, Float(0.25)) and widgets$curveAt(curve.points, Float(1)) == Float(0.25), "a curve goes through its points and bends between them");
+	// The field starts at 8 and is 200 by 100.
+	curve!widgets$draw(size, pressFrame(gui$Point(158, 58), Int(2)));
+	this!check(curve.points:size() == 4 and near(curve.points[3].x, Float(0.75)) and near(curve.points[3].y, Float(0.5)) and curve.changed, "a double-click adds a point");
+	curve!widgets$draw(size, dragFrame(gui$Point(158, 58), gui$Point(20, 108)));
+	this!check(curve.points[3].x == Float(0.5) and curve.points[3].y == Float(0), "a point does not pass its neighbour");
+	curve!widgets$draw(size, clickFrame(gui$Point(20, 108), Bool(false)));
+	curve!widgets$draw(size, pressFrame(gui$Point(108, 108), Int(2)));
+	this!check(curve.points:size() == 3, "a double-click removes a point");
+	curve!widgets$draw(size, clickFrame(gui$Point(108, 108), Bool(false)));
+	curve!widgets$draw(size, clickFrame(gui$Point(60, 60), Bool(true)));
+	curve!widgets$draw(size, dragFrame(gui$Point(60, 60), gui$Point(60, 85)));
+	this!check(near(curve.points[1].bend, Float(0)), "a drag of the line bends it");
+	curve!widgets$draw(size, clickFrame(gui$Point(60, 85), Bool(false)));
+	kept List[widgets$CurvePoint] = curve.points;
+	curve!widgets$draw(size, clickFrame(gui$Point(208, 83), Bool(true)));
+	curve.points = List([widgets$CurvePoint(Float(0), Float(0)), widgets$CurvePoint(Float(1), Float(1))]);
+	curve!widgets$draw(size, dragFrame(gui$Point(208, 83), gui$Point(208, 50)));
+	this!check(curve.points[2].y == Float(1), "a drag ends when the program replaces the points");
+	curve!widgets$draw(size, clickFrame(gui$Point(208, 50), Bool(false)));
+	curve.points = kept;
+	curve!widgets$draw(size, clickFrame(gui$Point(60, 85), Bool(true)));
+	curve!widgets$draw(size, clickFrame(gui$Point(60, 85), Bool(false)));
+
+	wide gui$Size(302, 116);
+	bands List[widgets$Band] = List([
+		widgets$Band(signal$FilterShape.highPass, Float(60), Float(0), Float(0.7)),
+		widgets$Band(signal$FilterShape.bell, Float(632.4555), Float(9), Float(1)),
+		widgets$Band(signal$FilterShape.highShelf, Float(6000), ~Float(6), Float(0.7))
+	]);
+	equalizer widgets$FilterCurve[widgets$AudioStyle] = widgets$FilterCurve(bands, Float(48000));
+	d = put(d, 226, 0, wide, equalizer!widgets$draw(wide, idle()));
+	all gui$Size(528, 116);
+	this!golden("curves", shown(framed(d, all), outer(all)));
+	equalizer!widgets$draw(wide, clickFrame(gui$Point(151, 29.5), Bool(true)));
+	this!check(equalizer:widgets$dragging() == 2, "a press takes the nearest band");
+	equalizer!widgets$draw(wide, dragFrame(gui$Point(151, 29.5), gui$Point(151, 58)));
+	this!check(near(equalizer.bands[2].gain, Float(0)) and near(equalizer.bands[2].frequency / 1000.0, Float(0.6324555)), "a drag down lowers the gain");
+	equalizer!widgets$draw(wide, clickFrame(gui$Point(151, 58), Bool(false)));
+	equalizer!widgets$draw(wide, wheelFrame(gui$Point(151, 58), ~Float(48)));
+	this!check(near(equalizer.bands[2].q, Float(1.1)), "the wheel changes a band's width");
+	return Unit();
+}
+
+Unit bars(this Checks) mut {
+	// The field starts at 4, so each of the ten bars is 10 wide and 100 tall.
+	size gui$Size(108, 108);
+	bars widgets$MultiSlider[widgets$AudioStyle] = widgets$MultiSlider(List(Int(10), Float(0.2)));
+	bars!widgets$draw(size, clickFrame(gui$Point(9, 104), Bool(true)));
+	bars!widgets$draw(size, dragFrame(gui$Point(9, 104), gui$Point(99, 4)));
+	this!check(bars.values[1] == Float(0) and bars.values[10] == Float(1) and near(bars.values[4], Float(0.3333333)), "one drag draws over many bars");
+	this!check(bars:widgets$held():size() == 10, "the user holds each bar of the drag");
+	d gui$Drawn = put(gui$Drawn(), 0, 0, size, bars!widgets$draw(size, clickFrame(gui$Point(99, 4), Bool(false))));
+	this!check(bars:widgets$held():size() == 0, "the bars are free after the drag");
+	left gui$MouseButton = gui$MouseButton.left;
+	quick widgets$MultiSlider[widgets$AudioStyle] = widgets$MultiSlider(List(Int(10), Float(0.2)));
+	quick!widgets$draw(size, clickFrame(gui$Point(9, 104), Bool(true)));
+	quick!widgets$draw(size, gui$Input(gui$Point(99, 4), List([gui$Event.motion(gui$Point(99, 4)), gui$Event.release(gui$Click(gui$Point(99, 4), left))]), Float(0), Float(0)));
+	this!check(quick.values[10] == Float(1), "the motion before the release counts");
+
+	steps widgets$StepSequencer[widgets$AudioStyle] = widgets$StepSequencer(Int(3), Int(8));
+	grid gui$Size(160, 60);
+	steps!widgets$draw(grid, clickFrame(gui$Point(10, 10), Bool(true)));
+	steps!widgets$draw(grid, dragFrame(gui$Point(10, 10), gui$Point(70, 10)));
+	this!check(steps:widgets$at(1, 1) == Float(1) and steps:widgets$at(1, 2) == Float(1) and steps:widgets$at(1, 4) == Float(1) and steps:widgets$at(1, 5) == Float(0), "a drag switches the steps it passes");
+	steps!widgets$draw(grid, clickFrame(gui$Point(70, 10), Bool(false)));
+	steps!widgets$draw(grid, clickFrame(gui$Point(30, 10), Bool(true)));
+	steps!widgets$draw(grid, clickFrame(gui$Point(30, 10), Bool(false)));
+	this!check(steps:widgets$at(1, 2) == Float(0), "a press switches a step off");
+	steps!widgets$draw(grid, wheelFrame(gui$Point(50, 10), Float(480)));
+	this!check(near(steps:widgets$at(1, 3), Float(0.5)), "the wheel changes a step's value");
+	steps.playing = Int(4);
+	d = put(d, 118, 0, grid, steps!widgets$draw(grid, idle()));
+
+	none widgets$StepSequencer[widgets$AudioStyle] = widgets$StepSequencer(Int(0), Int(0));
+	none!widgets$draw(grid, clickFrame(gui$Point(10, 10), Bool(true)));
+	this!check(none:widgets$at(1, 1) == Float(1), "a grid has at least one step");
+
+	matrix widgets$ModMatrix[widgets$AudioStyle] = widgets$ModMatrix(List([String("LFO"), String("Env")]), List([String("Pitch"), String("Cutoff")]));
+	table gui$Size(210, 72);
+	matrix!widgets$draw(table, gui$Input(gui$Point(180, 60), List([gui$Event.press(gui$Click(gui$Point(180, 36), left)), gui$Event.motion(gui$Point(180, 60))]), Float(0), Float(0)));
+	this!check(matrix:widgets$dragging() == 2, "a press takes its cell although the pointer moved on");
+	matrix!widgets$draw(table, clickFrame(gui$Point(180, 36), Bool(false)));
+	matrix.amounts = List(Int(4), Float(0));
+	matrix!widgets$draw(table, clickFrame(gui$Point(180, 36), Bool(true)));
+	matrix!widgets$draw(table, dragFrame(gui$Point(180, 36), gui$Point(180, ~14)));
+	this!check(near(matrix:widgets$at(1, 2), Float(0.5)) and matrix:widgets$dragging() == 2, "a drag changes the amount of a cell");
+	matrix!widgets$draw(table, clickFrame(gui$Point(180, ~14), Bool(false)));
+	matrix!widgets$draw(table, clickFrame(gui$Point(100, 60), Bool(true)));
+	matrix!widgets$draw(table, dragFrame(gui$Point(100, 60), gui$Point(100, 90)));
+	matrix!widgets$draw(table, clickFrame(gui$Point(100, 90), Bool(false)));
+	this!check(near(matrix:widgets$at(2, 1), ~Float(0.3)) and near(matrix:widgets$at(1, 2), Float(0.5)), "the other cells keep their amounts");
+	d = put(d, 290, 0, table, matrix!widgets$draw(table, idle()));
+	all gui$Size(500, 108);
+	this!golden("grids", shown(framed(d, all), outer(all)));
+	return Unit();
+}
+
+Unit keyboards(this Checks) mut {
+	size gui$Size(280, 80);
+	// Two octaves from C3, whose 14 white keys are 20 wide.
+	keys widgets$Keyboard[widgets$AudioStyle] = widgets$Keyboard(Int(48), Int(24));
+	keys!widgets$draw(size, clickFrame(gui$Point(10, 40), Bool(true)));
+	this!check(keys.notes:size() == 1 and keys.notes[1].key == 48 and near(keys.notes[1].velocity, Float(0.5)), "a press plays a key");
+	keys!widgets$draw(size, dragFrame(gui$Point(10, 40), gui$Point(10, 70)));
+	this!check(near(keys.notes[1].velocity, Float(0.5)), "a held key keeps its velocity");
+	keys!widgets$draw(size, dragFrame(gui$Point(10, 40), gui$Point(20, 20)));
+	this!check(keys.notes[1].key == 49, "a drag slides to a black key");
+	keys.lit = List([Int(64), Int(66)]);
+	shownKeys gui$Drawn = keys!widgets$draw(size, idle());
+	this!golden("keyboard", shown(framed(shownKeys, size), outer(size)));
+	keys!widgets$draw(size, clickFrame(gui$Point(20, 20), Bool(false)));
+	keys!widgets$draw(size, idle());
+	this!check(keys.notes:size() == 0, "the note ends with the press");
+	button gui$MouseButton = gui$MouseButton.left;
+	place gui$Click = gui$Click(gui$Point(10, 40), button);
+	keys!widgets$draw(size, clickFrame(gui$Point(10, 40), Bool(true)));
+	keys!widgets$draw(size, gui$Input(gui$Point(10, 40), List([gui$Event.release(place), gui$Event.press(place)]), Float(0), Float(0)));
+	keys!widgets$draw(size, gui$Input(gui$Point(10, 40), List(gui$Event), Float(0), Float(0)));
+	this!check(keys.notes:size() == 1, "a release and a press in one frame hold the key");
+	this!check(widgets$keyName(60) == "C4" and widgets$keyName(1) == "C#-1", "the keys have names");
+	return Unit();
+}
+
+Unit rolls(this Checks) mut {
+	size gui$Size(276, 144);
+	roll widgets$PianoRoll[widgets$AudioStyle] = widgets$PianoRoll(List([widgets$RollNote(Int(67), Float(0), Float(1), Float(1)), widgets$RollNote(Int(64), Float(1), Float(0.5), Float(0.5))]), Float(8));
+	roll.top = Int(72);
+	roll.playing = Float(2.5);
+	// The grid starts at 36, a beat is 48 wide and a key 12 tall.
+	first gui$Point(60, 66);
+	roll!widgets$draw(size, clickFrame(first, Bool(true)));
+	roll!widgets$draw(size, dragFrame(first, gui$Point(110, 42)));
+	this!check(roll.notes[1].start == Float(1) and roll.notes[1].key == 69 and roll.changed, "a drag moves a note along the grid");
+	roll!widgets$draw(size, clickFrame(gui$Point(110, 42), Bool(false)));
+	this!check(roll.notes[2].start == Float(1), "the other note stays");
+	end gui$Point(130, 42);
+	roll!widgets$draw(size, clickFrame(end, Bool(true)));
+	roll!widgets$draw(size, dragFrame(end, gui$Point(155, 42)));
+	roll!widgets$draw(size, clickFrame(gui$Point(155, 42), Bool(false)));
+	this!check(roll.notes[1].length == Float(1.5), "a drag of a note's end changes its length");
+	roll!widgets$draw(size, pressFrame(gui$Point(182, 126), Int(2)));
+	this!check(roll.notes:size() == 3 and roll.notes[3].start == Float(3) and roll.notes[3].key == 62, "a double-click adds a note");
+	roll!widgets$draw(size, clickFrame(gui$Point(182, 126), Bool(false)));
+	this!golden("piano-roll", shown(framed(roll!widgets$draw(size, idle()), size), outer(size)));
+	roll!widgets$draw(size, clickFrame(gui$Point(40, 5), Bool(true)));
+	roll!widgets$draw(size, dragFrame(gui$Point(40, 5), gui$Point(150, 110)));
+	roll!widgets$draw(size, clickFrame(gui$Point(150, 110), Bool(false)));
+	this!check(roll.notes[1].chosen and roll.notes[2].chosen and ~roll.notes[3].chosen, "a drag on the grid chooses notes");
+	roll!widgets$draw(size, keyFrame(gui$KeyPress.delete));
+	this!check(roll.notes:size() == 1 and roll.notes[1].key == 62, "Delete removes the chosen notes");
+	roll!widgets$draw(size, wheelFrame(gui$Point(100, 50), Float(48)));
+	this!check(roll.top == 69, "the wheel scrolls the keys");
+	held gui$Modifiers = gui$Modifiers{}
+	held.shift = Bool(true);
+	far List[gui$Event] = List([gui$Event.modifiers(held)]);
+	in(wheelFrame(gui$Point(100, 50), Float(4800)).events) {
+		(e);
+		far!push(e);
+	}
+	roll!widgets$draw(size, gui$Input(gui$Point(100, 50), far, Float(0), Float(0)));
+	this!check(near(roll.from, Float(3)), "the roll stops at the end of the clip, not at " + String(roll.from));
+	short widgets$PianoRoll[widgets$AudioStyle] = widgets$PianoRoll(List([widgets$RollNote(Int(67), Float(3.875), Float(0.125), Float(1))]), Float(4));
+	short.top = Int(72);
+	corner gui$Point(227, 66);
+	short!widgets$draw(size, clickFrame(corner, Bool(true)));
+	short!widgets$draw(size, dragFrame(corner, gui$Point(227, 70)));
+	this!check(short.notes[1].start + short.notes[1].length < 4.0001, "a note stays inside the clip");
+	short.notes = List(widgets$RollNote);
+	short!widgets$draw(size, dragFrame(gui$Point(227, 70), gui$Point(240, 70)));
+	this!check(short.notes:size() == 0, "a drag ends when the program replaces the notes");
+	return Unit();
+}
+
+/// `count` samples of a tone with `periods` periods.
+List[F32] sine(periods Float, gain Float, count Int) {
+	out List[F32] = List(F32);
+	loop(count) {
+		(i);
+		out!push(F32.round(math$sin(Float(6.283185307179586) * periods * Float(i - 1) / Float(count)) * gain));
+	}
+	return out;
+}
+
+Unit meters(this Checks) mut {
+	size gui$Size(22, 120);
+	meter widgets$Meter[widgets$AudioStyle] = widgets$Meter(Int(2));
+	meter.levels = List([~Float(20), Float(3)]);
+	d gui$Drawn = put(gui$Drawn(), 0, 0, size, meter!widgets$draw(size, idle()));
+	this!check(meter:widgets$clipped(), "a level above 0 dB lights the clip light");
+	meter.levels = List([~Float(40), ~Float(40)]);
+	d = put(d, 30, 0, size, meter!widgets$draw(size, idle()));
+	meter!widgets$draw(size, clickFrame(gui$Point(10, 10), Bool(true)));
+	this!check(~meter:widgets$clipped(), "a click puts the clip light out");
+	flat gui$Size(120, 22);
+	lying widgets$Meter[widgets$AudioStyle] = widgets$Meter(Int(2));
+	lying.vertical = Bool(false);
+	lying.levels = List([~Float(6), ~Float(200)]);
+	d = put(d, 90, 0, flat, lying!widgets$draw(flat, idle()));
+	reduction widgets$ReductionMeter[widgets$AudioStyle] = widgets$ReductionMeter();
+	reduction.reduction = Float(6);
+	d = put(d, 60, 0, gui$Size(12, 120), reduction!widgets$draw(gui$Size(12, 120), idle()));
+	on widgets$Led(Bool(true), gui$Color.rgb(235, 70, 60));
+	off widgets$Led(Bool(false), gui$Color.rgb(235, 70, 60));
+	d = put(d, 90, 30, gui$Size(14, 14), on!widgets$draw(gui$Size(14, 14), idle()));
+	d = put(d, 110, 30, gui$Size(14, 14), off!widgets$draw(gui$Size(14, 14), idle()));
+	loudness widgets$LoudnessMeter[widgets$AudioStyle] = widgets$LoudnessMeter(~Float(14));
+	loudness.momentary = ~Float(12);
+	loudness.shortTerm = ~Float(16.4);
+	numbers gui$Size(200, 96);
+	d = put(d, 220, 0, numbers, loudness!widgets$draw(numbers, idle()));
+	tuner widgets$Tuner[widgets$AudioStyle] = widgets$Tuner();
+	tuner.frequency = Float(442);
+	needle gui$Size(200, 70);
+	d = put(d, 90, 50, gui$Size(120, 70), tuner!widgets$draw(gui$Size(120, 70), idle()));
+	all gui$Size(420, 120);
+	this!golden("meters", shown(framed(d, all), outer(all)));
+	return Unit();
+}
+
+Unit pitches(this Checks) mut {
+	tuner widgets$Tuner[widgets$AudioStyle] = widgets$Tuner();
+	this!check(tuner:widgets$key() == ~1, "silence has no note");
+	tuner.frequency = Float(261.6256);
+	this!check(tuner:widgets$key() == 60 and math$abs(tuner:widgets$cents()) < 0.01, "261.6 Hz is the middle C");
+	tuner.frequency = Float(430);
+	this!check(tuner:widgets$key() == 69 and math$abs(tuner:widgets$cents() + 39.8) < 0.1, "430 Hz is a low A");
+	tuner.frequency = Float(20000);
+	this!check(tuner:widgets$key() == ~1 and tuner:widgets$cents() == Float(0), "a frequency beyond the keys has no note");
+	return Unit();
+}
+
+Unit scopes(this Checks) mut {
+	wide gui$Size(200, 70);
+	plot widgets$Plot[widgets$AudioStyle] = widgets$Plot(List([Float(~1), Float(~0.9), Float(0), Float(0.9), Float(1)]), ~Float(1), Float(1));
+	plot.filled = Bool(true);
+	d gui$Drawn = put(gui$Drawn(), 0, 0, gui$Size(70, 70), plot!widgets$draw(gui$Size(70, 70), idle()));
+	samples List[F32] = sine(Float(12), Float(0.8), Int(4096));
+	loop(1024) {
+		(i);
+		samples!push(F32(0.0));
+	}
+	wave widgets$Waveform[widgets$AudioStyle] = widgets$Waveform(samples);
+	wave.selects = Bool(true);
+	wave.playing = Float(0.9);
+	wave!widgets$draw(wide, clickFrame(gui$Point(20.8, 30), Bool(true)));
+	wave!widgets$draw(wide, dragFrame(gui$Point(20.8, 30), gui$Point(100, 30)));
+	this!check(near(wave.start, Float(0.1)) and near(wave.end, Float(0.5)) and wave.changed, "a drag chooses a part of the sound");
+	d = put(d, 80, 0, wide, wave!widgets$draw(wide, clickFrame(gui$Point(100, 30), Bool(false))));
+	scope widgets$Scope[widgets$AudioStyle] = widgets$Scope();
+	scope.samples = sine(Float(4.3), Float(0.7), Int(1024));
+	d = put(d, 290, 0, wide, scope!widgets$draw(wide, idle()));
+	spectrum widgets$Spectrum[widgets$AudioStyle] = widgets$Spectrum(Float(48000));
+	spectrum.samples = sine(Float(64), Float(0.5), Int(2048));
+	d = put(d, 0, 80, wide, spectrum!widgets$draw(wide, idle()));
+	stereo widgets$Goniometer[widgets$AudioStyle] = widgets$Goniometer();
+	stereo.left = sine(Float(3), Float(0.8), Int(1024));
+	stereo.right = sine(Float(3), Float(0.8), Int(1024));
+	this!check(near(stereo:widgets$correlation(), Float(1)), "equal channels have a correlation of 1");
+	stereo.right = sine(Float(2), Float(0.8), Int(1024));
+	this!check(math$abs(stereo:widgets$correlation()) < 0.01, "other tones have none");
+	d = put(d, 210, 80, gui$Size(90, 100), stereo!widgets$draw(gui$Size(90, 100), idle()));
+	history widgets$Spectrogram[widgets$AudioStyle] = widgets$Spectrogram(Float(48000));
+	history.columns = Int(16);
+	loop(20) {
+		(i);
+		history.samples = sine(Float(4 * i), Float(0.7), Int(1024));
+		history!widgets$draw(wide, idle());
+	}
+	history.samples = List(F32);
+	d = put(d, 310, 80, wide, history!widgets$draw(wide, idle()));
+	all gui$Size(510, 180);
+	this!golden("scopes", shown(framed(d, all), outer(all)));
+	return Unit();
+}

@@ -87,6 +87,7 @@ static bool CLAP_ABI plugin_init(const clap_plugin_t *plugin) {
   state->host_gui = host->get_extension(host, CLAP_EXT_GUI);
   state->host_timer = host->get_extension(host, CLAP_EXT_TIMER_SUPPORT);
   state->host_log = host->get_extension(host, CLAP_EXT_LOG);
+  state->host_state = host->get_extension(host, CLAP_EXT_STATE);
   return true;
 }
 
@@ -99,6 +100,9 @@ static void end_audio(zane_clap_plugin *state) {
 
 static void CLAP_ABI plugin_destroy(const clap_plugin_t *plugin) {
   zane_clap_plugin *state = zane_clap_state_of(plugin);
+  /* The host takes no request from here on. */
+  state->host_params = NULL;
+  state->host_state = NULL;
   zane_clap_gui_end(state);
   end_audio(state);
   zane_clap_destroy(state->instance);

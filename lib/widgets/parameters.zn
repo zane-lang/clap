@@ -1,0 +1,343 @@
+package widgets;
+
+import std.core$;
+import std.math;
+import tessera.gui$;
+import clapinfo;
+
+/// A switch for a parameter that takes the values 0 and 1.
+type ParamToggle[S ToggleStyle] = struct {
+	value Float;
+	changed Bool;
+	toggle Toggle[S];
+}
+
+ParamToggle[S](value Float, style S ToggleStyle) => init{ value; changed = Bool(false); toggle = Toggle(Float(0.5) < value, style); }
+ParamToggle[AudioStyle](value Float) => ParamToggle(value, AudioStyle());
+
+Size size(this ParamToggle[S ToggleStyle], c Constraints) => this.toggle:size(c);
+
+Drawn draw(this ParamToggle[S ToggleStyle], size Size, input Input) mut {
+	before Float = this.value;
+	this.toggle.on = Float(0.5) < before;
+	d Drawn = this.toggle!draw(size, input);
+	on Float = Float(0);
+	if(this.toggle.on) {
+		on = Float(1);
+	}
+	this.changed = ~(on == 1.0) == (Float(0.5) < before);
+	if(this.changed) {
+		this.value = on;
+	}
+	return d;
+}
+
+/// A choice for a stepped parameter. The first option stands for the value `low`,
+/// and each next option for the next whole number.
+type ParamSelect[S SelectStyle] = struct {
+	value Float;
+	low Float;
+	changed Bool;
+	select Select[S];
+}
+
+ParamSelect[S](options List[String], value Float, low Float, style S SelectStyle) => init{ value; low; changed = Bool(false); select = Select(options, _option(value, low), style); }
+ParamSelect[AudioStyle](options List[String], value Float) => ParamSelect(options, value, Float(0), AudioStyle());
+
+Int _option(value Float, low Float) => Int.truncate(value - low + 0.5) + 1;
+
+Size size(this ParamSelect[S SelectStyle], c Constraints) => this.select:size(c);
+
+Drawn draw(this ParamSelect[S SelectStyle], size Size, input Input) mut {
+	this.select.chosen = _option(this.value, this.low);
+	d Drawn = this.select!draw(size, input);
+	this.changed = this.select.changed;
+	if(this.changed) {
+		this.value = this.low + Float(this.select.chosen - 1);
+	}
+	return d;
+}
+
+/// A parameter's value as text. The user drags it up and down, or types a value
+/// after a double-click or Enter.
+type ValueBox[S FieldStyle] = struct {
+	// The position on `scale`, from 0 to 1.
+	value Float;
+	initial Float;
+	scale Scale;
+	style S;
+	changed Bool;
+	focused Bool;
+	_turn _Turn;
+	_typing Bool;
+	_field TextField[S];
+}
+
+ValueBox[S](value Float, scale Scale, style S FieldStyle) => init{ value = _clamp(value); initial = _clamp(value); scale; style; changed = Bool(false); focused = Bool(false); _turn = _Turn(); _typing = Bool(false); _field = TextField(String(""), style); }
+ValueBox[AudioStyle](value Float, scale Scale) => ValueBox(value, scale, AudioStyle());
+
+/// As wide as the longest of the texts at the ends and at the marks of the scale.
+Size size(this ValueBox[S FieldStyle], c Constraints) {
+	widest Px = Px(Float(0));
+	in(List([Float(0), Float(0.5), Float(0.999), Float(1)])) {
+		(at);
+		widest = _larger(widest, this.style:text(this.scale:text(this.scale:value(at)), unbounded).size.width);
+	}
+	return c:fit(this.style:field(State{}):size(Size(widest, this.style:text("", unbounded).lineHeight)));
+}
+
+Bool dragging(this ValueBox[S FieldStyle]) => this._turn.drag.dragging;
+
+Drawn draw(this ValueBox[S FieldStyle], size Size, input Input) mut {
+	r Rect = Rect(0, 0, size);
+	before Float = this.value;
+	typing Bool = this._typing;
+	if(typing) {
+		text Drawn = this._field!draw(size, input);
+		ends Bool = input:wentDown(KeyPress.enter) or input:wentDown(KeyPress.tab) or ~this._field.focused;
+		if(ends) {
+			typed Float = this.scale:parse(this._field.text, this.scale:value(before));
+			this.value = _stepped(this.scale:position(typed), this.scale:step());
+		}
+		if(ends or input:wentDown(KeyPress.escape)) {
+			this._typing = Bool(false);
+			this.focused = this._field.focused and ~input:wentDown(KeyPress.tab);
+		}
+		this.changed = ~(this.value == before);
+		return text;
+	}
+	focused Bool = this.focused and ~input:pressed();
+	this.focused = focused;
+	next Float = this._turn!follow(before, before, this.scale:step(), Px(Float(200)), Bool(true), r, input, focused);
+	this.value = next;
+	this.changed = ~(next == before);
+	twice Bool = this._turn.drag.started and this._turn.drag.count == 2;
+	if(twice or focused and input:wentDown(KeyPress.enter)) {
+		text String = this.scale:text(this.scale:value(next));
+		this._typing = Bool(true);
+		// The text field takes the release of the button.
+		this._turn = _Turn();
+		this._field = TextField(text, this.style);
+		this._field.focused = Bool(true);
+		this._field!select(Int(0), text:byteCount());
+	}
+	state State{ hovered = input:over(r); held = this._turn.drag.dragging; focused; }
+	d Drawn();
+	d!scrolls(r);
+	d!cursor(r, Cursor.upDown);
+	d!box(r, this.style:field(state));
+	d!_label(this.style, this.scale:text(this.scale:value(next)), Point(size.width / Float(2), size.height / Float(2)), Float(1));
+	return d;
+}
+
+/// Every parameter of a plugin with a control: a switch for a stepped parameter
+/// from 0 to 1, and a slider with a value box for the others. It is a finished GUI
+/// for a new plugin, built from `Params.list`.
+type ParamList[S ParamStyle] = struct {
+	parameters List[clapinfo$Parameter];
+	style S;
+	_rows List[_ParamRow[S]];
+	_bar ScrollBar[S];
+}
+
+type _ParamRow[S ParamStyle] = struct {
+	scale Scale;
+	value Float;
+	toggle Toggle[S];
+	slider Slider[S];
+	box ValueBox[S];
+}
+
+_ParamRow[S](p clapinfo$Parameter, style S ParamStyle) {
+	scale Scale = Scale.linear(p.min, p.max, "", _digitsOf(p.max - p.min));
+	if(p.stepped) {
+		scale = Scale.stepped(p.min, p.max);
+	}
+	at Float = scale:position(p.default);
+	slider Slider[S] = Slider(at, style);
+	slider.step = scale:step();
+	return init{ scale; value = p.default; toggle = Toggle(Float(0.5) < p.default, style); slider; box = ValueBox(at, scale, style); }
+}
+
+// Three significant digits for the size of a range.
+Int _digitsOf(range Float) {
+	if(range < Float(2)) {
+		return Int(3);
+	}
+	if(range < Float(20)) {
+		return Int(2);
+	}
+	if(range < Float(200)) {
+		return Int(1);
+	}
+	return Int(0);
+}
+
+ParamList[S](parameters List[clapinfo$Parameter], style S ParamStyle) {
+	rows List[_ParamRow[S]] = List(_ParamRow[S]);
+	in(parameters) {
+		(p);
+		rows!push(_ParamRow(p, style));
+	}
+	return init{ parameters; style; _rows = rows; _bar = ScrollBar(style, Bool(true)); }
+}
+ParamList[AudioStyle](parameters List[clapinfo$Parameter]) => ParamList(parameters, AudioStyle());
+
+/// The value of the parameter with the ID `id`, or 0 when there is none.
+Float value(this ParamList[S ParamStyle], id Int) {
+	loop(this.parameters:size()) {
+		(i);
+		if(this.parameters[i].id == id) {
+			return this._rows[i].value;
+		}
+	}
+	return Float(0);
+}
+
+/// Sets the parameter with the ID `id`, unless the user holds its control.
+Unit set(this ParamList[S ParamStyle], id Int, value Float) mut {
+	loop(this.parameters:size()) {
+		(i);
+		if(this.parameters[i].id == id and ~this:_holds(i)) {
+			this._rows[i].value = value;
+		}
+	}
+	return Unit();
+}
+
+Bool _holds(this ParamList[S ParamStyle], row Int) => this._rows[row].slider:dragging() or this._rows[row].box:dragging();
+
+/// The IDs of the parameters whose controls the user holds, as clap's
+/// `AppKind.held` returns them.
+List[Int] held(this ParamList[S ParamStyle]) {
+	ids List[Int] = List(Int);
+	loop(this.parameters:size()) {
+		(i);
+		if(this:_holds(i)) {
+			ids!push(this.parameters[i].id);
+		}
+	}
+	return ids;
+}
+
+// The height of a row.
+Px _rowHeight(this ParamList[S ParamStyle]) => this.style:field(State{}):size(Size(Px(Float(0)), this.style:text("", unbounded).lineHeight)).height + Px(Float(8));
+
+/// 360 logical pixels wide and as tall as the rows, where the constraints allow
+/// it. A shorter list scrolls.
+Size size(this ParamList[S ParamStyle], c Constraints) => c:fit(Size(Px(Float(360)), this:_rowHeight() * Float(this.parameters:size())));
+
+Drawn draw(this ParamList[S ParamStyle], size Size, input Input) mut {
+	height Px = this:_rowHeight();
+	this._bar!measure(size.height, height * Float(this.parameters:size()));
+	view Rect = Rect(0, 0, size);
+	inside Input = input:inside(view);
+	d Drawn();
+	wheel Bool = Bool(true);
+	loop(this.parameters:size()) {
+		(i);
+		r Rect = Rect(Px(Float(0)), height * Float(i - 1) - this._bar.offset, size.width - Px(Float(10)), height);
+		// A row outside the view still takes part in a drag that began in it, and in
+		// each release of the button, so no control stays held.
+		hidden Bool = r.y + height < Px(Float(0)) or size.height < r.y;
+		guard(hidden and ~this:_holds(i) and ~input:released());
+		child Drawn = this!_row(i, r:size(), inside:within(r));
+		wheel = wheel and ~child:scrollsAt(input:pointer() + ~r:origin());
+		d!add(r, child);
+	}
+	if(wheel and input:over(view)) {
+		this._bar!scroll(input:scrolled().y);
+	}
+	if(this._bar:overflows()) {
+		side Rect = Rect(size.width - Px(Float(8)), 0, 8, size.height);
+		d!add(side, this._bar!draw(side:size(), input:within(side)));
+		d!scrolls(view);
+	}
+	return d;
+}
+
+Drawn _row(this ParamList[S ParamStyle], i Int, size Size, input Input) mut {
+	d Drawn();
+	run TextRun = this.style:text(this.parameters[i].name, unbounded);
+	d!text(run, Point(Px(Float(8)), (size.height - run.size.height) / Float(2)), this.style:ink(State{}));
+	part Px = size.width * Float(0.36);
+	value Float = this._rows[i].value;
+	scale Scale = this._rows[i].scale;
+	if(this.parameters[i].stepped and scale.high - scale.low == Float(1)) {
+		s Size = this._rows[i].toggle:size(Constraints.loose(size));
+		r Rect = Rect(part, (size.height - s.height) / Float(2), s);
+		this._rows[i].toggle.on = scale.low < value;
+		d!add(r, this._rows[i].toggle!draw(s, input:within(r)));
+		this._rows[i].value = scale.low;
+		if(this._rows[i].toggle.on) {
+			this._rows[i].value = scale.high;
+		}
+		return d;
+	}
+	boxWidth Px = Px(Float(84));
+	along Rect = Rect(part, (size.height - Px(Float(18))) / Float(2), _larger(Px(Float(0)), size.width - part - boxWidth - Px(Float(12))), 18);
+	at Float = scale:position(value);
+	this._rows[i].slider.value = at;
+	d!add(along, this._rows[i].slider!draw(along:size(), input:within(along)));
+	slid Float = this._rows[i].slider.value;
+	if(this._rows[i].slider.changed) {
+		this._rows[i].value = scale:value(slid);
+	}
+	side Rect = Rect(size.width - boxWidth, 4, boxWidth, size.height - Px(Float(8)));
+	this._rows[i].box.value = slid;
+	d!add(side, this._rows[i].box!draw(side:size(), input:within(side)));
+	if(this._rows[i].box.changed) {
+		this._rows[i].value = scale:value(this._rows[i].box.value);
+	}
+	return d;
+}
+
+/// The name of the open preset between a button for the previous preset and one
+/// for the next. A press on the name opens the list of all presets.
+type PresetBar[S SelectStyle] = struct {
+	presets Select[S];
+	// The user chose another preset in this frame.
+	changed Bool;
+	_back Clickable;
+	_on Clickable;
+}
+
+PresetBar[S](presets List[String], chosen Int, style S SelectStyle) => init{ presets = Select(presets, chosen, style); changed = Bool(false); _back = Clickable(); _on = Clickable(); }
+PresetBar[AudioStyle](presets List[String], chosen Int) => PresetBar(presets, chosen, AudioStyle());
+
+/// The number of the chosen preset, counted from 1.
+Int chosen(this PresetBar[S SelectStyle]) => this.presets.chosen;
+
+Size size(this PresetBar[S SelectStyle], c Constraints) {
+	name Size = this.presets:size(Constraints.loose(Size(unbounded, unbounded)));
+	return c:fit(Size(name.width + name.height * Float(2) + Px(Float(8)), name.height));
+}
+
+Drawn draw(this PresetBar[S SelectStyle], size Size, input Input) mut {
+	before Int = this.presets.chosen;
+	count Int = this.presets.options:size();
+	side Px = size.height;
+	back Rect = Rect(0, 0, side, side);
+	on Rect = Rect(size.width - side, 0, side, side);
+	name Rect = Rect(side + Px(Float(4)), 0, _larger(Px(Float(0)), size.width - side * Float(2) - Px(Float(8))), side);
+	d Drawn();
+	d!add(name, this.presets!draw(name:size(), input:within(name)));
+	this._back!update(back, input);
+	this._on!update(on, input);
+	// The presets form a circle.
+	if(this._back.clicked and 0 < count) {
+		this.presets.chosen = math$mod(before - 2, count) + 1;
+	}
+	if(this._on.clicked and 0 < count) {
+		this.presets.chosen = math$mod(before, count) + 1;
+	}
+	d!_step(this.presets.style, Symbol.left, back, State{ hovered = this._back.hovered; held = this._back.held; });
+	d!_step(this.presets.style, Symbol.right, on, State{ hovered = this._on.hovered; held = this._on.held; });
+	this.changed = ~(this.presets.chosen == before);
+	return d;
+}
+
+Unit _step(this Drawn, style S SelectStyle, symbol Symbol, r Rect, state State) mut {
+	this!box(r, style:button(state));
+	return this!symbol(symbol, r:inset(r.height * Float(0.22)), style:buttonInk(state));
+}

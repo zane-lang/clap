@@ -1,0 +1,505 @@
+package widgets;
+
+import std.core$;
+import std.math;
+import tessera.gui$;
+import clapinfo;
+
+// The controls with piano keys.
+
+/// Whether the MIDI key `key` belongs to the black keys.
+Bool isBlack(key Int) {
+	step Int = math$mod(key, Int(12));
+	return step == 1 or step == 3 or step == 6 or step == 8 or step == 10;
+}
+
+/// The name of the MIDI key `key`, such as `C#3`, where 60 is `C4`.
+String keyName(key Int) {
+	names List[String] = List([String("C"), String("C#"), String("D"), String("D#"), String("E"), String("F"), String("F#"), String("G"), String("G#"), String("A"), String("A#"), String("B")]);
+	step Int = math$mod(key, Int(12));
+	return names[step + 1] + String((key - step) / 12 - 1);
+}
+
+/// Piano keys that the user plays with the mouse. A press lower on a key is
+/// louder, and a drag slides over the keys. An app returns `notes` from clap's
+/// `AppKind.playing`, and sets `lit` to the keys that sound in the DSP.
+type Keyboard[S KeyStyle] = struct {
+	// The lowest key, which is a white one, and the number of keys.
+	first Int;
+	count Int;
+	// The note that the user holds, if any.
+	notes List[clapinfo$Note];
+	lit List[Int];
+	style S;
+	_held Bool;
+}
+
+Keyboard[S](first Int, count Int, style S KeyStyle) => init{ first; count; notes = List(clapinfo$Note); lit = List(Int); style; _held = Bool(false); }
+Keyboard[AudioStyle](first Int, count Int) => Keyboard(first, count, AudioStyle());
+
+// The number of white keys below `key`.
+Int _whites(this Keyboard[S KeyStyle], key Int) {
+	whites Int = Int(0);
+	loop(key - this.first) {
+		(i);
+		if(~isBlack(this.first + i - 1)) {
+			whites = whites + 1;
+		}
+	}
+	return whites;
+}
+
+/// 18 by 80 logical pixels for each white key, where the constraints allow it.
+Size size(this Keyboard[S KeyStyle], c Constraints) => c:fit(Size(Px(Float(18 * this:_whites(this.first + this.count))), Px(Float(80))));
+
+Rect _keyRect(this Keyboard[S KeyStyle], key Int, size Size) {
+	width Px = size.width / Float(math$max(this:_whites(this.first + this.count), Int(1)));
+	x Px = width * Float(this:_whites(key));
+	if(isBlack(key)) {
+		return Rect(x - width * Float(0.3), 0, width * Float(0.6), size.height * Float(0.62));
+	}
+	return Rect(x, 0, width, size.height);
+}
+
+// The key at `at`, where a black key covers the white keys, or -1.
+Int _keyAt(this Keyboard[S KeyStyle], at Point, size Size) {
+	found Int = Int(~1);
+	loop(this.count) {
+		(i);
+		key Int = this.first + i - 1;
+		if(this:_keyRect(key, size):contains(at) and (found < 0 or isBlack(key))) {
+			found = key;
+		}
+	}
+	return found;
+}
+
+Drawn draw(this Keyboard[S KeyStyle], size Size, input Input) mut {
+	r Rect = Rect(0, 0, size);
+	// A press and a release in one frame still play the key for that frame.
+	at Point = input:pointer();
+	if(input:pressedIn(r)) {
+		this._held = Bool(true);
+	}
+	before List[clapinfo$Note] = this.notes;
+	this.notes = List(clapinfo$Note);
+	if(this._held) {
+		key Int = this:_keyAt(at, size);
+		if(0 <= key) {
+			velocity Float = _between(at.y / this:_keyRect(key, size).height, Float(0.05), Float(1));
+			// A held key keeps the velocity of its start.
+			if(0 < before:size()) {
+				if(before[1].key == key) {
+					velocity = before[1].velocity;
+				}
+			}
+			this.notes!push(clapinfo$Note(key, velocity));
+		}
+	}
+	over Int = Int(~1);
+	if(input:over(r)) {
+		over = this:_keyAt(at, size);
+	}
+	d Drawn();
+	loop(this.count) {
+		(i);
+		key Int = this.first + i - 1;
+		if(~isBlack(key)) {
+			d!_key(this.style, this:_keyRect(key, size), key, this:_stateOf(key, over));
+		}
+	}
+	loop(this.count) {
+		(i);
+		key Int = this.first + i - 1;
+		if(isBlack(key)) {
+			d!_key(this.style, this:_keyRect(key, size), key, this:_stateOf(key, over));
+		}
+	}
+	held Bool = this._held;
+	in(input.events) {
+		(e);
+		held = _holdsAfter(e, r, held);
+	}
+	this._held = held;
+	return d;
+}
+
+// Whether the user holds the left button after the event `e`, in a press that began
+// in `r`.
+Bool _holdsAfter(e Event, r Rect, held Bool) => match (e) {
+	c press => held and ~(c.button == MouseButton.left) or c.button == MouseButton.left and r:contains(c.at);
+	c release => held and ~(c.button == MouseButton.left);
+	[motion, wheel, key, text, paste, modifiers, drop, picked] => held;
+}
+
+State _stateOf(this Keyboard[S KeyStyle], key Int, over Int) {
+	on Bool = this.lit:contains(key);
+	in(this.notes) {
+		(note);
+		on = on or note.key == key;
+	}
+	return State{ hovered = key == over; on; }
+}
+
+Unit _key(this Drawn, style S KeyStyle, r Rect, key Int, state State) mut {
+	if(isBlack(key)) {
+		return this!rect(r, Radii(0, 0, 2, 2), style:blackKey(state));
+	}
+	this!rect(Rect(r.x + Px(Float(0.5)), r.y, r.width - Px(Float(1)), r.height), Radii(0, 0, 3, 3), style:whiteKey(state));
+	if(math$mod(key, Int(12)) == 0 and Px(Float(14)) < r.width) {
+		run TextRun = style:text(keyName(key), unbounded);
+		small Drawn();
+		small!text(run, Point(0, 0), style:keyInk());
+		scaled Float = Float(0.7);
+		width Px = run.size.width * scaled;
+		this!add(Rect(r.x + (r.width - width) / Float(2), r.y + r.height - run.size.height * scaled - Px(Float(3)), run.size.width * scaled, run.size.height * scaled), small, Float(1), scaled);
+	}
+	return Unit();
+}
+
+/// A note of a `PianoRoll`.
+type RollNote = struct {
+	// The MIDI key, and the start and the length in beats.
+	key Int;
+	start Float;
+	length Float;
+	velocity Float;
+	chosen Bool;
+}
+
+RollNote(key Int, start Float, length Float, velocity Float) => init{ key; start; length; velocity; chosen = Bool(false); }
+
+/// Notes on a grid of time and pitch. A double-click on the grid adds a note, a
+/// double-click on a note removes it, a drag moves the chosen notes, and a drag of
+/// a note's end changes its length. With a drag on the grid the user chooses the
+/// notes in a rectangle, and Delete removes them. The wheel scrolls the keys, with Shift the
+/// time, and with Control it zooms the time.
+type PianoRoll[S RollStyle] = struct {
+	notes List[RollNote];
+	// The length of the clip in beats, and the part of a beat to which notes go,
+	// or 0 for no grid.
+	length Float;
+	snap Float;
+	// The beat that plays, or a negative number.
+	playing Float;
+	// The first beat and the highest key in view, and the size of a beat and of a
+	// key.
+	from Float;
+	top Int;
+	beatWidth Px;
+	keyHeight Px;
+	style S;
+	changed Bool;
+	focused Bool;
+	_drag Draggable;
+	_action _RollAction;
+	// The notes when the drag began, and the distance since then.
+	_before List[RollNote];
+	_moved Point;
+	_pressed Point;
+}
+
+type _RollAction = enum [ none, move, stretch, choose ];
+
+_RollAction.number Int {
+	none = 0;
+	move = 1;
+	stretch = 2;
+	choose = 3;
+}
+
+Bool ==(left _RollAction, right _RollAction) => left.number == right.number;
+
+PianoRoll[S](notes List[RollNote], length Float, style S RollStyle) => init{ notes; length; snap = Float(0.25); playing = ~Float(1); from = Float(0); top = Int(84); beatWidth = Px(Float(48)); keyHeight = Px(Float(12)); style; changed = Bool(false); focused = Bool(false); _drag = Draggable(); _action = _RollAction.none; _before = List(RollNote); _moved = Point(0, 0); _pressed = Point(0, 0); }
+PianoRoll[AudioStyle](notes List[RollNote], length Float) => PianoRoll(notes, length, AudioStyle());
+
+/// 480 by 240 logical pixels, where the constraints allow it.
+Size size(this PianoRoll[S RollStyle], c Constraints) => c:fit(Size(480, 240));
+
+Bool dragging(this PianoRoll[S RollStyle]) => this._drag.dragging;
+
+// The width of the keys at the left edge.
+_rollKeys Px(Float(36));
+
+Rect _noteRect(this PianoRoll[S RollStyle], note RollNote) => Rect(
+	this.beatWidth * (note.start - this.from),
+	this.keyHeight * Float(this.top - note.key),
+	this.beatWidth * note.length,
+	this.keyHeight
+);
+
+Float _snapped(this PianoRoll[S RollStyle], beat Float) {
+	if(~(Float(0) < this.snap)) {
+		return beat;
+	}
+	return math$floor(beat / this.snap + 0.5) * this.snap;
+}
+
+// The number of the top note at `at`, or 0.
+Int _noteAt(this PianoRoll[S RollStyle], at Point) {
+	found Int = Int(0);
+	loop(this.notes:size()) {
+		(i);
+		if(this:_noteRect(this.notes[i]):contains(at)) {
+			found = i;
+		}
+	}
+	return found;
+}
+
+Drawn draw(this PianoRoll[S RollStyle], size Size, input Input) mut {
+	d Drawn();
+	d!_display(this.style, size);
+	view Rect = Rect(_rollKeys, 0, size.width - _rollKeys, size.height);
+	inside Input = input:inside(view):within(view);
+	space Rect = Rect(0, 0, view:size());
+	if(input:pressed()) {
+		this.focused = input:pressedIn(Rect(0, 0, size));
+	}
+	this.changed = Bool(false);
+	this!_scroll(inside, space);
+	this._drag!update(space, inside);
+	drag Draggable = this._drag;
+	if(drag.started) {
+		this!_grab(drag.at + ~drag.moved, drag.count == 2, inside:modifiers().shift);
+	}
+	moved Point = drag.moved;
+	if(~(moved.x.value == 0.0) or ~(moved.y.value == 0.0)) {
+		whole Point = this._moved + moved;
+		this._moved = whole;
+		this!_follow(whole);
+	}
+	if(this.focused and (input:wentDown(KeyPress.delete) or input:wentDown(KeyPress.backspace))) {
+		this!_removeChosen();
+	}
+	content Drawn = this:_grid(space);
+	hovered Int = Int(0);
+	if(inside:over(space)) {
+		hovered = this:_noteAt(inside:pointer());
+	}
+	loop(this.notes:size()) {
+		(i);
+		note RollNote = this.notes[i];
+		r Rect = this:_noteRect(note);
+		guard(r.x + r.width < Px(Float(0)) or space.width < r.x);
+		number Int = Int(1);
+		if(note.chosen) {
+			number = Int(2);
+		}
+		body Rect = Rect(r.x + Px(Float(0.5)), r.y + Px(Float(0.5)), _larger(Px(Float(2)), r.width - Px(Float(1))), r.height - Px(Float(1)));
+		content!rect(body, Radii(2), this.style:curve(number):fade(0.35 + note.velocity * 0.65));
+		if(i == hovered) {
+			content!border(body, Radii(2), 1, this.style:grip(State{ hovered = true; }));
+		}
+		content!cursor(Rect(r.x + r.width - Px(Float(5)), r.y, 5, r.height), Cursor.leftRight);
+	}
+	if(this._drag.dragging and this._action == _RollAction.choose) {
+		area Rect = _spanned(this._pressed, this._pressed + this._moved);
+		content!rect(area, this.style:curve(1):fade(Float(0.15)));
+		content!border(area, 1, this.style:curve(1));
+	}
+	if(~(this.playing < this.from)) {
+		content!rect(Rect(this.beatWidth * (this.playing - this.from), 0, 1.5, space.height), this.style:grip(State{ on = true; }));
+	}
+	d!add(view, content);
+	d!add(Rect(0, 0, _rollKeys, size.height), this:_keys(size.height));
+	d!scrolls(Rect(0, 0, size));
+	if(~this._drag.dragging) {
+		this._action = _RollAction.none;
+	}
+	return d;
+}
+
+// The first beat in view when the clip's end is at the right edge.
+Float _lastFrom(this PianoRoll[S RollStyle], space Rect) => math$max(Float(0), this.length - space.width / this.beatWidth);
+
+Unit _scroll(this PianoRoll[S RollStyle], input Input, space Rect) mut {
+	by Float = input:scrolled().y.value / 48.0;
+	if(~input:over(space) or by == Float(0)) {
+		return Unit();
+	}
+	held Modifiers = input:modifiers();
+	if(held.shortcut) {
+		// The beat under the pointer stays there.
+		at Float = input:pointer().x.value;
+		old Float = this.beatWidth.value;
+		next Float = _between(old * math$pow(Float(1.2), ~by), Float(6), Float(400));
+		this.beatWidth = Px(next);
+		this.from = _between(this.from + at / old - at / next, Float(0), this:_lastFrom(space));
+		return Unit();
+	}
+	if(held.shift) {
+		this.from = _between(this.from + by, Float(0), this:_lastFrom(space));
+		return Unit();
+	}
+	shown Int = Int.truncate(space.height / this.keyHeight);
+	this.top = math$min(math$max(this.top - Int.truncate(by * 3.0), math$min(shown, Int(127))), Int(127));
+	return Unit();
+}
+
+// Begins a drag at `at`.
+Unit _grab(this PianoRoll[S RollStyle], at Point, twice Bool, adds Bool) mut {
+	hit Int = this:_noteAt(at);
+	this._pressed = at;
+	this._moved = Point(0, 0);
+	this._action = _RollAction.move;
+	if(hit == 0 and twice) {
+		start Float = this.from + at.x / this.beatWidth;
+		if(Float(0) < this.snap) {
+			start = math$floor(start / this.snap) * this.snap;
+		}
+		length Float = math$max(this.snap, Float(0.0625));
+		key Int = this.top - Int.truncate(math$floor(at.y / this.keyHeight));
+		this!_chooseOnly(Int(0));
+		if(~(this.length < start + length) and 0 <= key) {
+			note RollNote = RollNote(key, start, length, Float(0.8));
+			note.chosen = Bool(true);
+			this.notes!push(note);
+			this._action = _RollAction.stretch;
+			this.changed = Bool(true);
+		}
+	}
+	if(hit == 0 and ~twice) {
+		this._action = _RollAction.choose;
+		if(~adds) {
+			this!_chooseOnly(Int(0));
+		}
+	}
+	if(0 < hit and twice) {
+		this.notes!remove(hit);
+		this._action = _RollAction.none;
+		this.changed = Bool(true);
+	}
+	if(0 < hit and ~twice) {
+		if(~this.notes[hit].chosen and ~adds) {
+			this!_chooseOnly(hit);
+		}
+		this.notes[hit].chosen = Bool(true);
+		r Rect = this:_noteRect(this.notes[hit]);
+		if(r.x + r.width - Px(Float(5)) < at.x) {
+			this._action = _RollAction.stretch;
+		}
+	}
+	this._before = this.notes;
+	return Unit();
+}
+
+Unit _chooseOnly(this PianoRoll[S RollStyle], number Int) mut {
+	loop(this.notes:size()) {
+		(i);
+		this.notes[i].chosen = i == number;
+	}
+	return Unit();
+}
+
+// Applies the whole drag to the notes as they were at its start.
+Unit _follow(this PianoRoll[S RollStyle], moved Point) mut {
+	action _RollAction = this._action;
+	if(action == _RollAction.none) {
+		return Unit();
+	}
+	// The program may replace the notes during a drag.
+	if(~(this._before:size() == this.notes:size())) {
+		this._action = _RollAction.none;
+		return Unit();
+	}
+	beats Float = moved.x / this.beatWidth;
+	keys Int = ~Int.truncate(math$floor(moved.y / this.keyHeight + 0.5));
+	area Rect = _spanned(this._pressed, this._pressed + moved);
+	loop(this.notes:size()) {
+		(i);
+		note RollNote = this._before[i];
+		if(action == _RollAction.choose) {
+			r Rect = this:_noteRect(note);
+			touches Bool = r.x < area.x + area.width and area.x < r.x + r.width and r.y < area.y + area.height and area.y < r.y + r.height;
+			this.notes[i].chosen = note.chosen or touches;
+		}
+		if(note.chosen and action == _RollAction.move) {
+			this.notes[i].start = _between(this:_snapped(note.start + beats), Float(0), this.length - note.length);
+			this.notes[i].key = math$min(math$max(note.key + keys, Int(0)), Int(127));
+			this.changed = Bool(true);
+		}
+		if(note.chosen and action == _RollAction.stretch) {
+			// The shortest length also fits between the start and the end of the clip.
+			room Float = math$max(this.length - note.start, note.length);
+			least Float = math$min(math$max(this.snap, Float(0.0625)), room);
+			end Float = math$min(this:_snapped(note.start + note.length + beats), this.length);
+			this.notes[i].length = math$max(least, end - note.start);
+			this.changed = Bool(true);
+		}
+	}
+	return Unit();
+}
+
+Unit _removeChosen(this PianoRoll[S RollStyle]) mut {
+	kept List[RollNote] = List(RollNote);
+	in(this.notes) {
+		(note);
+		if(~note.chosen) {
+			kept!push(note);
+		}
+	}
+	this.changed = kept:size() < this.notes:size();
+	this.notes = kept;
+	this._before = kept;
+	this._action = _RollAction.none;
+	return Unit();
+}
+
+// The rectangle with two opposite corners.
+Rect _spanned(a Point, b Point) {
+	x Px = _smaller(a.x, b.x);
+	y Px = _smaller(a.y, b.y);
+	return Rect(x, y, _larger(a.x, b.x) - x, _larger(a.y, b.y) - y);
+}
+
+// The rows of the keys and the lines of the beats.
+Drawn _grid(this PianoRoll[S RollStyle], space Rect) {
+	d Drawn();
+	loop(Int.truncate(space.height / this.keyHeight) + 1) {
+		(i);
+		key Int = this.top - i + 1;
+		y Px = this.keyHeight * Float(i - 1);
+		if(isBlack(key)) {
+			d!rect(Rect(0, y, space.width, this.keyHeight), this.style:grid():fade(Float(0.35)));
+		}
+		if(math$mod(key, Int(12)) == 0) {
+			d!rect(Rect(Px(Float(0)), y + this.keyHeight - Px(Float(1)), space.width, 1), this.style:grid());
+		}
+	}
+	first Int = Int.truncate(math$floor(this.from));
+	loop(Int.truncate(space.width / this.beatWidth) + 2) {
+		(i);
+		beat Int = first + i - 1;
+		x Px = this.beatWidth * (Float(beat) - this.from);
+		guard(this.length < Float(beat));
+		strength Float = Float(0.5);
+		if(math$mod(beat, Int(4)) == 0) {
+			strength = Float(1);
+		}
+		d!rect(Rect(x, 0, 1, space.height), this.style:grid():fade(strength));
+	}
+	return d;
+}
+
+// The piano keys beside the grid, each as tall as its row.
+Drawn _keys(this PianoRoll[S RollStyle], height Px) {
+	d Drawn();
+	loop(Int.truncate(height / this.keyHeight) + 1) {
+		(i);
+		key Int = this.top - i + 1;
+		guard(key < 0);
+		r Rect = Rect(0, this.keyHeight * Float(i - 1), _rollKeys, this.keyHeight);
+		d!rect(Rect(r.x, r.y, r.width, r.height - Px(Float(0.5))), this.style:whiteKey(State{}));
+		if(isBlack(key)) {
+			d!rect(Rect(r.x, r.y, r.width * Float(0.62), r.height), Radii(0, 2, 2, 0), this.style:blackKey(State{}));
+		}
+		if(math$mod(key, Int(12)) == 0) {
+			run TextRun = this.style:text(keyName(key), unbounded);
+			small Drawn();
+			small!text(run, Point(0, 0), this.style:keyInk());
+			d!add(Rect(r.x + r.width - run.size.width * Float(0.65) - Px(Float(3)), r.y + (r.height - run.size.height * Float(0.65)) / Float(2), run.size.width * Float(0.65), run.size.height * Float(0.65)), small, Float(1), Float(0.65));
+		}
+	}
+	return d;
+}

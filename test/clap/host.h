@@ -52,6 +52,9 @@ double host_sample(fake_host *host, int64_t channel, int64_t frame);
    flush, and whether number `index` sets the parameter `id` to `value`. */
 int64_t host_reports(fake_host *host);
 bool host_reported(fake_host *host, int64_t index, int64_t id, double value);
+/* The events of the last block or flush, one letter each: `b` and `e` for the
+   start and the end of a gesture, and `v` for a value. */
+zane_bytes host_told(fake_host *host);
 /* Refuses the plugin's events and timers from now on, or takes them again. */
 void host_refuses(fake_host *host, bool refuses);
 /* Hands the plugin the added events without a block. */
@@ -74,6 +77,11 @@ double host_from_text(fake_host *host, int64_t id, const char *text);
 bool host_save(fake_host *host);
 bool host_load(fake_host *host);
 void host_forget(fake_host *host);
+/* Takes the last `bytes` bytes from the saved state. */
+void host_blank(fake_host *host, int64_t bytes);
+void host_cut(fake_host *host, int64_t bytes);
+/* How often the plugin told the host that its state changed. */
+int64_t host_changes(fake_host *host);
 /* How often the plugin asked the host to read the values again, and to
    flush. */
 int64_t host_rescans(fake_host *host);

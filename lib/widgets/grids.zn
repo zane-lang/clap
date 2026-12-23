@@ -1,0 +1,340 @@
+package widgets;
+
+import std.core$;
+import std.math;
+import tessera.gui$;
+
+// The controls that hold many values.
+
+/// Upright bars, each with a value from 0 to 1, as for harmonics. One drag draws
+/// over many bars, and a double-click sets a bar to 0.
+type MultiSlider[S DisplayStyle] = struct {
+	values List[Float];
+	step Float;
+	style S;
+	changed Bool;
+	_drag Draggable;
+	// The bars that the user changed in this drag.
+	_touched List[Bool];
+}
+
+MultiSlider[S](values List[Float], style S DisplayStyle) => init{ values; step = Float(0); style; changed = Bool(false); _drag = Draggable(); _touched = List(values:size(), Bool(false)); }
+MultiSlider[AudioStyle](values List[Float]) => MultiSlider(values, AudioStyle());
+
+/// 240 by 96 logical pixels, where the constraints allow it.
+Size size(this MultiSlider[S DisplayStyle], c Constraints) => c:fit(Size(240, 96));
+
+/// The numbers of the bars that the user holds: those changed since the press.
+List[Int] held(this MultiSlider[S DisplayStyle]) => _numbers(this._touched, this._drag.dragging);
+
+List[Int] _numbers(touched List[Bool], dragging Bool) {
+	out List[Int] = List(Int);
+	loop(touched:size()) {
+		(i);
+		if(dragging and touched[i]) {
+			out!push(i);
+		}
+	}
+	return out;
+}
+
+Drawn draw(this MultiSlider[S DisplayStyle], size Size, input Input) mut {
+	r Rect = Rect(0, 0, size);
+	d Drawn();
+	field Rect = d!_display(this.style, size):inset(3);
+	count Int = this.values:size();
+	this._drag!update(r, input);
+	this.changed = Bool(false);
+	drag Draggable = this._drag;
+	if(drag.started or ~(this._touched:size() == count)) {
+		this._touched = List(count, Bool(false));
+	}
+	if(0 < count and (drag.started or ~(drag.moved.x.value == 0.0 and drag.moved.y.value == 0.0))) {
+		this!_stroke(field, drag.at + ~drag.moved, drag.at);
+		if(drag.started and drag.count == 2) {
+			this.values[_columnAt(field, drag.at, count)] = Float(0);
+		}
+	}
+	width Px = field.width / Float(math$max(count, Int(1)));
+	loop(count) {
+		(i);
+		height Px = field.height * this.values[i];
+		bar Rect = Rect(field.x + width * Float(i - 1) + Px(Float(1)), field.y + field.height - height, _larger(Px(Float(1)), width - Px(Float(2))), height);
+		d!rect(bar, this.style:curve(1):fade(Float(0.75)));
+		d!rect(Rect(bar.x, _smaller(bar.y, field.y + field.height - Px(Float(2))), bar.width, 2), this.style:curve(1));
+	}
+	return d;
+}
+
+// The number of the column of `count` that holds `at`, counted from 1.
+Int _columnAt(field Rect, at Point, count Int) =>
+	math$min(math$max(Int.truncate(math$floor((at.x - field.x) / field.width * Float(count))) + 1, Int(1)), count);
+
+// Sets each bar between two places of the pointer to the height of the line
+// between them.
+Unit _stroke(this MultiSlider[S DisplayStyle], field Rect, from Point, to Point) mut {
+	count Int = this.values:size();
+	first Int = _columnAt(field, from, count);
+	last Int = _columnAt(field, to, count);
+	loop(math$min(first, last), math$max(first, last)) {
+		(i);
+		part Float = Float(1);
+		if(~(first == last)) {
+			part = Float(i - first) / Float(last - first);
+		}
+		y Px = from.y + (to.y - from.y) * part;
+		next Float = _stepped((field.y + field.height - y) / field.height, this.step);
+		this.values[i] = next;
+		this._touched[i] = Bool(true);
+	}
+	this.changed = Bool(true);
+	return Unit();
+}
+
+/// A grid of steps, with one row per sound. Each step is off or has a value from
+/// above 0 to 1. A press switches a step, a drag from there does the same to the
+/// steps it passes, and a drag up or down with Shift, or the wheel, changes the
+/// value of a step.
+type StepSequencer[S DisplayStyle] = struct {
+	rows Int;
+	columns Int;
+	// The value of each step, one row after another, where 0 is off.
+	steps List[Float];
+	// The column that plays, or 0.
+	playing Int;
+	// The columns of a beat, whose first one looks different.
+	beat Int;
+	style S;
+	changed Bool;
+	_drag Draggable;
+	// The value that the drag gives to the steps it passes.
+	_paint Float;
+	// The step whose value the drag changes, or 0.
+	_tuned Int;
+	_touched List[Bool];
+}
+
+/// The grid has at least one row and one column.
+StepSequencer[S](rows Int, columns Int, style S DisplayStyle) {
+	down Int = math$max(rows, Int(1));
+	across Int = math$max(columns, Int(1));
+	return init{ rows = down; columns = across; steps = List(down * across, Float(0)); playing = Int(0); beat = Int(4); style; changed = Bool(false); _drag = Draggable(); _paint = Float(0); _tuned = Int(0); _touched = List(down * across, Bool(false)); }
+}
+StepSequencer[AudioStyle](rows Int, columns Int) => StepSequencer(rows, columns, AudioStyle());
+
+/// 22 by 22 logical pixels for each step, where the constraints allow it.
+Size size(this StepSequencer[S DisplayStyle], c Constraints) => c:fit(Size(Px(Float(22 * this.columns)), Px(Float(22 * this.rows))));
+
+/// The value of a step, both counted from 1.
+Float at(this StepSequencer[S DisplayStyle], row Int, column Int) => this.steps[(row - 1) * this.columns + column];
+
+/// The numbers of the steps in `steps` that the user holds.
+List[Int] held(this StepSequencer[S DisplayStyle]) => _numbers(this._touched, this._drag.dragging);
+
+Drawn draw(this StepSequencer[S DisplayStyle], size Size, input Input) mut {
+	r Rect = Rect(0, 0, size);
+	this._drag!update(r, input);
+	this.changed = Bool(false);
+	drag Draggable = this._drag;
+	from Point = drag.at + ~drag.moved;
+	pressed Int = this:_stepAt(r, from);
+	// The program may replace the steps during a drag.
+	if(~(this._touched:size() == this.steps:size())) {
+		this._touched = List(this.steps:size(), Bool(false));
+		this._tuned = Int(0);
+	}
+	if(drag.started) {
+		this._touched = List(this.steps:size(), Bool(false));
+		this._tuned = Int(0);
+		this._paint = Float(0);
+		if(this.steps[pressed] == Float(0)) {
+			this._paint = Float(1);
+		}
+		if(input:modifiers().shift) {
+			this._tuned = pressed;
+		}
+		if(this._tuned == 0) {
+			paint Float = this._paint;
+			this!_put(pressed, paint);
+		}
+	}
+	moves Bool = ~(drag.moved.x.value == 0.0 and drag.moved.y.value == 0.0);
+	if(moves and 0 < this._tuned) {
+		tuned Int = this._tuned;
+		this!_put(tuned, _between(this.steps[tuned] - drag.moved.y.value / 100.0, Float(0.05), Float(1)));
+	}
+	if(moves and this._tuned == 0) {
+		// The steps between the two places, a third of a step apart.
+		parts Int = Int.truncate(_apart(from, drag.at) / 50.0) + 1;
+		parts = math$min(parts, Int(200));
+		paint Float = this._paint;
+		loop(parts) {
+			(i);
+			step Int = this:_stepAt(r, from + drag.moved * (Float(i) / Float(parts)));
+			if(~(this.steps[step] == Float(0)) == (paint == Float(0))) {
+				this!_put(step, paint);
+			}
+		}
+	}
+	over Int = Int(0);
+	if(input:over(r)) {
+		over = this:_stepAt(r, input:pointer());
+		turned Float = input:scrolled().y.value / 48.0;
+		if(~(turned == Float(0)) and Float(0) < this.steps[over]) {
+			this!_put(over, _between(this.steps[over] - turned * 0.05, Float(0.05), Float(1)));
+		}
+	}
+	width Px = size.width / Float(this.columns);
+	height Px = size.height / Float(this.rows);
+	d Drawn();
+	d!scrolls(r);
+	loop(this.steps:size()) {
+		(i);
+		row Int = (i - 1) / this.columns + 1;
+		column Int = math$mod(i - 1, this.columns) + 1;
+		cell Rect = Rect(width * Float(column - 1), height * Float(row - 1), width, height):inset(1.5);
+		ground Color = this.style:grid();
+		if(1 < this.beat and ~(math$mod(column - 1, this.beat) == 0)) {
+			ground = ground:fade(Float(0.6));
+		}
+		if(i == over) {
+			ground = this.style:grid():fade(Float(1.25));
+		}
+		d!rect(cell, Radii(3), ground);
+		value Float = this.steps[i];
+		if(Float(0) < value) {
+			d!rect(cell, Radii(3), this.style:curve(1):fade(Float(0.3)));
+			d!rect(Rect(cell.x, cell.y + cell.height * (Float(1) - value), cell.width, cell.height * value), Radii(3), this.style:curve(1));
+		}
+		if(column == this.playing) {
+			d!border(cell, Radii(3), 1.5, this.style:grip(State{ on = true; }));
+		}
+	}
+	return d;
+}
+
+Int _stepAt(this StepSequencer[S DisplayStyle], r Rect, at Point) {
+	row Int = math$min(math$max(Int.truncate(math$floor(at.y / r.height * Float(this.rows))) + 1, Int(1)), this.rows);
+	return (row - 1) * this.columns + _columnAt(r, at, this.columns);
+}
+
+Unit _put(this StepSequencer[S DisplayStyle], step Int, value Float) mut {
+	this.steps[step] = value;
+	this._touched[step] = Bool(true);
+	this.changed = Bool(true);
+	return Unit();
+}
+
+/// A table with one row per source of modulation and one column per target. Each
+/// cell holds an amount from -1 to 1, which the user drags up and down, and a
+/// double-click sets it to 0.
+type ModMatrix[S DisplayStyle] = struct {
+	sources List[String];
+	targets List[String];
+	// The amount of each cell, one row after another.
+	amounts List[Float];
+	style S;
+	changed Bool;
+	_turn _Turn;
+	// The cell that the user drags or points at, or 0.
+	_cell Int;
+}
+
+ModMatrix[S](sources List[String], targets List[String], style S DisplayStyle) => init{ sources; targets; amounts = List(sources:size() * targets:size(), Float(0)); style; changed = Bool(false); _turn = _Turn(); _cell = Int(0); }
+ModMatrix[AudioStyle](sources List[String], targets List[String]) => ModMatrix(sources, targets, AudioStyle());
+
+/// 72 by 24 logical pixels for each cell and each caption, where the constraints
+/// allow it.
+Size size(this ModMatrix[S DisplayStyle], c Constraints) => c:fit(Size(Px(Float(72 * (this.targets:size() + 1))), Px(Float(24 * (this.sources:size() + 1)))));
+
+/// The amount of `source` on `target`, both counted from 1.
+Float at(this ModMatrix[S DisplayStyle], source Int, target Int) => this.amounts[(source - 1) * this.targets:size() + target];
+
+/// The number in `amounts` of the cell that the user drags, or 0.
+Int dragging(this ModMatrix[S DisplayStyle]) {
+	if(this._turn.drag.dragging) {
+		return this._cell;
+	}
+	return Int(0);
+}
+
+Drawn draw(this ModMatrix[S DisplayStyle], size Size, input Input) mut {
+	columns Int = this.targets:size();
+	width Px = size.width / Float(columns + 1);
+	height Px = size.height / Float(this.sources:size() + 1);
+	table Rect = Rect(width, height, size.width - width, size.height - height);
+	// The program may replace the amounts during a drag.
+	if(this.amounts:size() < this._cell) {
+		this._turn = _Turn();
+	}
+	if(~this._turn.drag.dragging) {
+		// The cell under the press, or else under the pointer, which may have moved
+		// on since the press.
+		over Int = Int(0);
+		pressed Int = Int(0);
+		loop(this.amounts:size()) {
+			(i);
+			r Rect = this:_cellAt(i, width, height);
+			if(input:over(r)) {
+				over = i;
+			}
+			if(input:pressedIn(r)) {
+				pressed = i;
+			}
+		}
+		this._cell = over;
+		if(0 < pressed) {
+			this._cell = pressed;
+		}
+	}
+	cell Int = this._cell;
+	this.changed = Bool(false);
+	d Drawn();
+	d!scrolls(table);
+	d!cursor(table, Cursor.upDown);
+	if(0 < cell) {
+		before Float = this.amounts[cell];
+		next Float = this._turn!follow((before + 1.0) / 2.0, Float(0.5), Float(0), Px(Float(200)), Bool(true), this:_cellAt(cell, width, height), input, Bool(false)) * 2.0 - 1.0;
+		if(Float(0.000001) < math$abs(next - before)) {
+			this.amounts[cell] = next;
+			this.changed = Bool(true);
+		}
+	}
+	loop(columns) {
+		(i);
+		d!_label(this.style, this.targets[i], Point(width * (Float(i) + 0.5), height / Float(2)), Float(0.7));
+	}
+	loop(this.sources:size()) {
+		(i);
+		d!_label(this.style, this.sources[i], Point(width / Float(2), height * (Float(i) + 0.5)), Float(0.7));
+	}
+	loop(this.amounts:size()) {
+		(i);
+		r Rect = this:_cellAt(i, width, height):inset(1);
+		amount Float = this.amounts[i];
+		d!rect(r, Radii(2), this.style:grid():fade(Float(0.6)));
+		half Px = r.width / Float(2);
+		along Px = half * math$abs(amount);
+		left Px = r.x + half;
+		if(amount < Float(0)) {
+			left = left - along;
+		}
+		number Int = Int(1);
+		if(amount < Float(0)) {
+			number = Int(2);
+		}
+		d!rect(Rect(left, r.y, along, r.height), this.style:curve(number):fade(Float(0.6)));
+		if(i == cell) {
+			d!border(r, Radii(2), 1, this.style:grip(State{ on = true; }));
+		}
+		if(i == cell or ~(amount == Float(0))) {
+			d!_label(this.style, decimal(amount * 100.0, Int(0)), Point(r.x + half, r.y + r.height / Float(2)), Float(1));
+		}
+	}
+	return d;
+}
+
+Rect _cellAt(this ModMatrix[S DisplayStyle], i Int, width Px, height Px) {
+	columns Int = this.targets:size();
+	return Rect(width * Float(math$mod(i - 1, columns) + 1), height * Float((i - 1) / columns + 1), width, height);
+}
