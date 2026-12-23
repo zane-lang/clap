@@ -53,7 +53,7 @@ Unit window(this Session) mut {
 	magenta Int(16711935);
 	this!_begin();
 	api String = String(this._host!_guiApi());
-	this!check(this!_supports(api, Bool(false)) and ~this!_supports(api, Bool(true)) and ~this!_supports("cocoa", Bool(false)), "the plugin embeds its window in one of the window system");
+	this!check(String(this._host!_guiPreferred()) == api and this!_supports(api, Bool(false)) and ~this!_supports(api, Bool(true)) and ~this!_supports("cocoa", Bool(false)), "the plugin embeds its window in one of the window system");
 	this!check(~this!_measures(320, 200) and ~Bool(this._host!_guiShow()), "a plugin without a GUI has no window");
 	this!check(Bool(this._host!_windowOpen(@primitives$I64(400), @primitives$I64(300))), "the tests need a display");
 	this!check(Bool(this._host!_guiCreate()) and ~Bool(this._host!_guiCreate()), "the host makes one GUI");
