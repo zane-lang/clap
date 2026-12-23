@@ -6,6 +6,9 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <time.h>
+#elif defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #endif
 
 /* One copy of the CLAP headers serves the host and the plugin. */
@@ -33,9 +36,10 @@ struct fake_host {
      the plugin logged a message. */
   clap_id timer;
   int64_t closed, logged;
-  /* The window's connection to X11 and its number. */
+  /* The window, an X11 window's number or an `HWND`, and its connection to
+     X11. */
   void *display;
-  unsigned long window;
+  uintptr_t window;
   uint8_t state[256];
   size_t state_size, state_read;
   float input[CHANNELS][MAX_FRAMES], output[CHANNELS][MAX_FRAMES];
@@ -438,10 +442,17 @@ void zane_clap_plugin_frame(const clap_plugin_t *plugin);
 
 void host_frame(fake_host *host, int64_t width, int64_t height) {
   /* The GUI stays until the host destroys the plugin. */
-  gui(host)->create(host->plugin, CLAP_WINDOW_API_X11, false);
+  host_gui_create(host);
   gui(host)->set_scale(host->plugin, 1.0);
   gui(host)->set_size(host->plugin, (uint32_t)width, (uint32_t)height);
   zane_clap_plugin_frame(host->plugin);
+}
+
+zane_bytes host_gui_preferred(fake_host *host) {
+  const char *api = NULL;
+  bool floating;
+  gui(host)->get_preferred_api(host->plugin, &api, &floating);
+  return text(api);
 }
 
 bool host_gui_supports(fake_host *host, const char *api, bool floating) {
@@ -511,23 +522,8 @@ void host_window_close(fake_host *host) {
   host->display = NULL;
 }
 
-bool host_gui_embed(fake_host *host) {
-  clap_window_t window = {.api = CLAP_WINDOW_API_X11, .x11 = host->window};
-  return gui(host)->set_parent(host->plugin, &window);
-}
-
-bool host_gui_embed_nowhere(fake_host *host) {
-  clap_window_t window = {.api = CLAP_WINDOW_API_X11, .x11 = 0};
-  return gui(host)->set_parent(host->plugin, &window);
-}
-
-void host_tick(fake_host *host, int64_t frames) {
-  const clap_plugin_timer_support_t *timer =
-      host->plugin->get_extension(host->plugin, CLAP_EXT_TIMER_SUPPORT);
-  for (int64_t i = 0; i < frames && host->timer != CLAP_INVALID_ID; i++) {
-    timer->on_timer(host->plugin, host->timer);
-    wait_moment();
-  }
+static clap_window_t clap_window(uintptr_t window) {
+  return (clap_window_t){.api = CLAP_WINDOW_API_X11, .x11 = window};
 }
 
 static Window child(fake_host *host) {
@@ -566,7 +562,88 @@ int64_t host_pixel(fake_host *host, int64_t x, int64_t y) {
   return color;
 }
 
+#elif defined(_WIN32)
+
+/* Hands the windows their messages, as the loop of a real host does. */
+static void wait_moment(void) {
+  MSG message;
+  while (PeekMessageW(&message, NULL, 0, 0, PM_REMOVE)) {
+    TranslateMessage(&message);
+    DispatchMessageW(&message);
+  }
+  Sleep(10);
+}
+
+bool host_window_open(fake_host *host, int64_t width, int64_t height) {
+  static ATOM class;
+  if (class == 0)
+    class = RegisterClassW(&(WNDCLASSW){.lpfnWndProc = DefWindowProcW,
+                                        .hInstance = GetModuleHandleW(NULL),
+                                        .hbrBackground = CreateSolidBrush(RGB(255, 0, 255)),
+                                        .lpszClassName = L"clap test host"});
+  /* Each window opens above the others, as on X11. */
+  HWND window = CreateWindowExW(WS_EX_TOPMOST | WS_EX_NOACTIVATE, L"clap test host", L"",
+                                WS_POPUP | WS_CLIPCHILDREN, 0, 0, (int)width, (int)height, NULL,
+                                NULL, GetModuleHandleW(NULL), NULL);
+  host->window = (uintptr_t)window;
+  if (window == NULL) return false;
+  ShowWindow(window, SW_SHOWNOACTIVATE);
+  UpdateWindow(window);
+  return true;
+}
+
+void host_window_close(fake_host *host) { DestroyWindow((HWND)host->window); }
+
+static clap_window_t clap_window(uintptr_t window) {
+  return (clap_window_t){.api = CLAP_WINDOW_API_WIN32, .win32 = (void *)window};
+}
+
+static HWND child(fake_host *host) { return GetWindow((HWND)host->window, GW_CHILD); }
+
+void host_pointer(fake_host *host, int64_t x, int64_t y, bool down) {
+  LPARAM at = MAKELPARAM(x, y);
+  SendMessageW(child(host), WM_MOUSEMOVE, 0, at);
+  SendMessageW(child(host), down ? WM_LBUTTONDOWN : WM_LBUTTONUP, down ? MK_LBUTTON : 0, at);
+}
+
+bool host_view_measures(fake_host *host, int64_t width, int64_t height) {
+  RECT size;
+  HWND view = child(host);
+  return view != NULL && GetClientRect(view, &size) && size.right == width &&
+         size.bottom == height && IsWindowVisible(view);
+}
+
+int64_t host_pixel(fake_host *host, int64_t x, int64_t y) {
+  POINT at = {(LONG)x, (LONG)y};
+  ClientToScreen((HWND)host->window, &at);
+  HDC screen = GetDC(NULL);
+  COLORREF color = GetPixel(screen, at.x, at.y);
+  ReleaseDC(NULL, screen);
+  return color == CLR_INVALID ? -1 : GetRValue(color) << 16 | GetGValue(color) << 8 | GetBValue(color);
+}
+
 #endif
+
+zane_bytes host_gui_api(fake_host *host) { return text(clap_window(host->window).api); }
+
+bool host_gui_embed(fake_host *host) {
+  clap_window_t window = clap_window(host->window);
+  return gui(host)->set_parent(host->plugin, &window);
+}
+
+bool host_gui_embed_nowhere(fake_host *host) {
+  clap_window_t window = clap_window(0);
+  return gui(host)->set_parent(host->plugin, &window);
+}
+
+void host_tick(fake_host *host, int64_t frames) {
+  const clap_plugin_timer_support_t *timer =
+      host->plugin->get_extension(host->plugin, CLAP_EXT_TIMER_SUPPORT);
+  for (int64_t i = 0; i < frames && host->timer != CLAP_INVALID_ID; i++) {
+    timer->on_timer(host->plugin, host->timer);
+    wait_moment();
+  }
+}
 
 int64_t host_note_ports(fake_host *host, bool is_input) {
   const clap_plugin_note_ports_t *ports =

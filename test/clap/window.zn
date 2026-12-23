@@ -2,8 +2,8 @@ package test;
 
 import std.core$;
 
-// The checks of the plugin's window. They need an X11 display, which may be
-// Xvfb, and a Vulkan driver, which may be Mesa's software driver.
+// The checks of the plugin's window. On Linux they need an X11 display, which
+// may be Xvfb, and a Vulkan driver, which may be Mesa's software driver.
 
 Bool _supports(this Session, api String, floating Bool) mut => Bool(this._host!_guiSupports(@primitives$String(api), @primitives$Bool(floating)));
 Bool _scales(this Session, scale Float) mut => Bool(this._host!_guiSetScale(@primitives$F64(scale)));
@@ -52,9 +52,10 @@ Unit window(this Session) mut {
 	blue Int(255);
 	magenta Int(16711935);
 	this!_begin();
-	this!check(this!_supports("x11", Bool(false)) and ~this!_supports("x11", Bool(true)) and ~this!_supports("cocoa", Bool(false)), "the plugin embeds its window in one of X11");
+	api String = String(this._host!_guiApi());
+	this!check(String(this._host!_guiPreferred()) == api and this!_supports(api, Bool(false)) and ~this!_supports(api, Bool(true)) and ~this!_supports("cocoa", Bool(false)), "the plugin embeds its window in one of the window system");
 	this!check(~this!_measures(320, 200) and ~Bool(this._host!_guiShow()), "a plugin without a GUI has no window");
-	this!check(Bool(this._host!_windowOpen(@primitives$I64(400), @primitives$I64(300))), "the tests need an X11 display");
+	this!check(Bool(this._host!_windowOpen(@primitives$I64(400), @primitives$I64(300))), "the tests need a display");
 	this!check(Bool(this._host!_guiCreate()) and ~Bool(this._host!_guiCreate()), "the host makes one GUI");
 	this!check(this!_scales(2.0) and this!_measures(640, 400), "the size follows the host's scale");
 	this!check(~this!_scales(0.0) and this!_scales(1.0) and this!_measures(320, 200), "the plugin refuses a scale of 0");

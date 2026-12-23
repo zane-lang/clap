@@ -3,4 +3,7 @@ c [
     source   host.c                    *
     define   _POSIX_C_SOURCE=200809L   *-linux-*
     system   X11                       *-linux-*
+    system   user32                    *-windows-*
+    system   gdi32                     *-windows-*
+    define   CLAP_EXPORT=              *-windows-*
 ]

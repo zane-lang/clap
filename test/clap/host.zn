@@ -44,6 +44,8 @@ type Host = #extern{ cType = "fake_host"; global = "fake_host_state"; }
 @primitives$I64 _flushRequests(this Host) mut foreign "host_flush_requests";
 @primitives$Unit _frame(this Host, width @primitives$I64, height @primitives$I64) mut foreign "host_frame";
 @primitives$Unit _switch(this Host) mut foreign "host_switch";
+@primitives$String _guiApi(this Host) mut foreign "host_gui_api";
+@primitives$String _guiPreferred(this Host) mut foreign "host_gui_preferred";
 @primitives$Bool _guiSupports(this Host, api @primitives$String, floating @primitives$Bool) mut foreign "host_gui_supports";
 @primitives$Bool _guiCreate(this Host) mut foreign "host_gui_create";
 @primitives$Unit _guiDestroy(this Host) mut foreign "host_gui_destroy";
