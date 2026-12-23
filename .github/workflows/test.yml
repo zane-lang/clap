@@ -14,7 +14,7 @@ permissions:
 env:
   # The version of the `zane` command, which installs and runs the compiler.
   # The compiler's own version comes from the `zane-version` row of zane.coda.
-  ZANE_VERSION: v0.25
+  ZANE_VERSION: v0.26
   # clap-validator loads the example plugin and checks how it answers a host.
   CLAP_VALIDATOR_VERSION: 0.3.2
   CLAP_VALIDATOR_SHA256: 1476ed68f5657e76050e0c4f19790c02d819ecc62c35fd465059d21f05169cb1
@@ -81,9 +81,6 @@ jobs:
           mv zane-windows-x86_64.exe "$RUNNER_TEMP/bin/zane.exe"
           rm SHA256SUMS
           cygpath -w "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      # Temporary: zane v0.25 loads libraries that come with Crystal
-      # (zane-lang/zane#67).
-      - uses: crystal-lang/install-crystal@36a22e9145188eec527c96e5a789ce4b832af587 # v1.9.5
       - name: Install the pinned compiler
         run: zane toolchain install "$(awk '$1 == "zane-version" { print $2 }' zane.coda)"
       - run: zane test
