@@ -372,7 +372,7 @@ clap registers one timer with the host's timer-support extension when the window
 
 clap calls `frame` on every tick, with or without events. An app that wants to skip work caches its last `gui$Drawn` in a field and returns it when nothing has changed. The `gui` package stays free of a damage model, and an animated widget, such as a meter, simply draws again on the next tick and advances by `input:delta()`. While the host hides the window, clap stops the timer and the app runs no frames.
 
-When the GPU fails, clap writes the reason to the host's log, closes the window, stops the timer and calls the host's `closed`. The host may then destroy the GUI and create it again. The audio goes on without the window.
+When the GPU fails, clap writes the reason to the host's log, closes the window, stops the timer and calls the host's `closed`. The host may then destroy the GUI and create it again. The audio goes on without the window. clap does the same, without an entry in the log, when the host has destroyed the parent window before it calls `gui.destroy`: the view closes, and the next frame finds that out through `view!isOpen()`.
 
 ### 8.3 Size and scale
 

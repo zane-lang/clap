@@ -89,10 +89,10 @@ void zane_clap_gui_hide(void *instance, bool hidden);
 double zane_clap_gui_scale(void *instance);
 void zane_clap_gui_set_scale(void *instance, double scale);
 
-/* `_Frame`: whether the user edited a parameter in the frame, and why the
-   GPU could not draw it, or an empty text. */
+/* `_Frame`: whether the user edited a parameter in the frame, whether the
+   window is open, and why the GPU could not draw it, or an empty text. */
 typedef struct {
-  int64_t edited;
+  int64_t edited, open;
   zane_clap_text failure;
 } zane_clap_frame_result;
 

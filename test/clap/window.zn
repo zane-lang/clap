@@ -106,8 +106,16 @@ Unit window(this Session) mut {
 	this!_leave();
 	this!check(~Bool(this._host!_ticking()) and ~this!_measures(300, 150), "the GUI ends with its timer");
 	this!check(this!_embed() and this!_measures(320, 200) and this!_shows(235, white) and this!_shows(245, blue), "a new GUI has the default size and shows the instance's value");
+
+	// A host that destroys its window before the GUI.
+	this._host!_windowClose();
+	this!_tick(100);
+	this!check(~Bool(this._host!_ticking()) and Int(this._host!_closed()) == 1, "the GUI closes with the host's window and reports it once");
+	this!check(~Bool(this._host!_guiShow()), "a GUI without its window does not show");
+	this._host!_guiDestroy();
+	this!check(this!_embed() and this!_shows(235, white) and this!_shows(245, blue), "a GUI that lost its window opens in another");
 	this._host!_destroy();
-	this!check(~Bool(this._host!_ticking()) and Int(this._host!_closed()) == 0, "destroying the plugin closes its GUI");
+	this!check(~Bool(this._host!_ticking()) and Int(this._host!_closed()) == 1, "destroying the plugin closes its GUI");
 	this._host!_windowClose();
 	this._host!_close();
 	return Unit();
