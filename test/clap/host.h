@@ -83,6 +83,8 @@ int64_t host_flush_requests(fake_host *host);
 void host_frame(fake_host *host, int64_t width, int64_t height);
 
 /* The GUI. Sizes are the host's pixels, which are physical. */
+/* The window API that the plugin prefers. */
+zane_bytes host_gui_api(fake_host *host);
 bool host_gui_supports(fake_host *host, const char *api, bool floating);
 /* Makes the GUI with the API that the plugin prefers. */
 bool host_gui_create(fake_host *host);

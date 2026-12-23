@@ -7,4 +7,5 @@ c [
     source   native/state.c       *
     source   native/gui.c         *
     include  vendor/clap/include  *
+    define   CLAP_EXPORT=         *-windows-*
 ]

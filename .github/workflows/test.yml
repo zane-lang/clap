@@ -18,6 +18,7 @@ env:
   # clap-validator loads the example plugin and checks how it answers a host.
   CLAP_VALIDATOR_VERSION: 0.3.2
   CLAP_VALIDATOR_SHA256: 1476ed68f5657e76050e0c4f19790c02d819ecc62c35fd465059d21f05169cb1
+  CLAP_VALIDATOR_WINDOWS_SHA256: 68cdbe51c05489542b5420a870b7159b4cb352b5ce5c486f9bd8a9b49b75bdda
 
 jobs:
   test:
@@ -56,3 +57,38 @@ jobs:
           tar -xzf clap-validator.tar.gz -C "$RUNNER_TEMP"
           rm clap-validator.tar.gz
       - run: '"$RUNNER_TEMP/clap-validator" validate out/host/gain.so'
+
+  # The same steps on Windows. Direct3D 12 draws the window with WARP, the
+  # software renderer that is part of Windows.
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Git on a Windows runner checks text out with `\r\n` line endings.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install zane
+        run: |
+          base="https://github.com/zane-lang/zane/releases/download/$ZANE_VERSION"
+          curl -fsSL --proto '=https' "$base/zane-windows-x86_64.exe" -o zane-windows-x86_64.exe
+          curl -fsSL --proto '=https' "$base/SHA256SUMS" -o SHA256SUMS
+          grep ' zane-windows-x86_64.exe$' SHA256SUMS | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/bin"
+          mv zane-windows-x86_64.exe "$RUNNER_TEMP/bin/zane.exe"
+          rm SHA256SUMS
+          cygpath -w "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Install the pinned compiler
+        run: zane toolchain install "$(awk '$1 == "zane-version" { print $2 }' zane.coda)"
+      - run: zane test
+      - run: zane build
+      - name: Install clap-validator
+        run: |
+          curl -fsSL --proto '=https' "https://github.com/free-audio/clap-validator/releases/download/$CLAP_VALIDATOR_VERSION/clap-validator-$CLAP_VALIDATOR_VERSION-windows.zip" -o clap-validator.zip
+          echo "$CLAP_VALIDATOR_WINDOWS_SHA256  clap-validator.zip" | sha256sum --check --strict
+          unzip -q clap-validator.zip -d "$RUNNER_TEMP"
+          rm clap-validator.zip
+      - run: '"$RUNNER_TEMP/clap-validator.exe" validate out/host/gain.dll'
