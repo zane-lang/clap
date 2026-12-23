@@ -100,10 +100,11 @@ Bool _edit(this _Request, before App.Params, after App.Params) mut {
 // fields.
 type _Frame = struct {
 	edited Int;
+	open Int;
 	failure _Text;
 }
 
-_Frame(edited Bool, failure String) => init{ edited = _flag(edited); failure = _Text(failure); }
+_Frame(edited Bool, open Bool, failure String) => init{ edited = _flag(edited); open = _flag(open); failure = _Text(failure); }
 
 // Runs one frame of the app and draws it into the window. The app shows the
 // current values first, and the frame's edits are measured against the values
@@ -115,10 +116,11 @@ _Frame _frame(this Instance, time Int) mut {
 	input gui$Input = this._window!desktop$input(Float(time) / Float(1000000000));
 	drawn gui$Drawn = this._app!frame(input, this._window:desktop$size());
 	edited Bool = this._request!_edit(before, this._app:params());
+	open Bool = this._window!desktop$isOpen();
 	this._window!desktop$draw(drawn) ? failure {
-		return _Frame(edited, failure);
+		return _Frame(edited, open, failure);
 	}
-	return _Frame(edited, String(""));
+	return _Frame(edited, open, String(""));
 }
 
 createInstance ^Instance(windows desktop$Windows) {

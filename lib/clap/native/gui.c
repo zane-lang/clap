@@ -79,7 +79,8 @@ void zane_clap_gui_end(zane_clap_plugin *state) {
   state->window = state->gui = false;
 }
 
-/* A failure of the GPU closes the window. */
+/* A failure of the GPU closes the window, and so does a host that destroys
+   the parent window before the GUI. */
 void zane_clap_plugin_frame(const clap_plugin_t *plugin) {
   zane_clap_plugin *state = zane_clap_state_of(plugin);
   zane_clap_sync(state);
@@ -91,7 +92,7 @@ void zane_clap_plugin_frame(const clap_plugin_t *plugin) {
   /* A host that processes no audio receives the edit through a flush. */
   if (result.edited && state->host_params != NULL)
     state->host_params->request_flush(state->host);
-  if (!failed) return;
+  if (!failed && (result.open || !state->window)) return;
   stop_timer(state);
   zane_clap_gui_close(state->instance);
   state->window = false;
