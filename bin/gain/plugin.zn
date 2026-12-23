@@ -3,16 +3,17 @@ package gain;
 import std.core$;
 import tessera.gui;
 import clapinfo;
+import widgets;
 
 /// An example plugin: one knob that sets the volume of a stereo signal.
 export clap[Gain];
 
 /// The app: the knob, which holds the value the user sees.
 type Gain = struct {
-	_knob gui$Knob;
+	_knob widgets$Knob;
 }
 
-Gain() => init{ _knob = gui$Knob(Params():value(1)); }
+Gain() => init{ _knob = widgets$Knob(Params():value(1)); }
 
 alias Gain.Dsp = Dsp;
 alias Gain.Params = Params;
@@ -31,13 +32,13 @@ Gain.width gui$Px(120);
 Gain.height gui$Px(120);
 Gain.resizable Bool(true);
 
-gui$Drawn frame(this Gain, input gui$Input, size gui$Size) mut => this._knob!gui$draw(size, input);
+gui$Drawn frame(this Gain, input gui$Input, size gui$Size) mut => this._knob!widgets$draw(size, input);
 
 Params params(this Gain) => Params(this._knob.value);
 
 /// The knob keeps the user's value while the user drags it.
 Unit show(this Gain, shown Params) mut {
-	if(~this._knob:gui$dragging()) {
+	if(~this._knob:widgets$dragging()) {
 		this._knob.value = shown:value(1);
 	}
 	return Unit();

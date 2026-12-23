@@ -12,12 +12,13 @@ export clap.clap[synth$Synth];
 
 The first `clap` is the key that the project's `zane.coda` gives this library, and the second is the package.
 
-The repository holds two library packages:
+The repository holds three library packages:
 
 | Package | Contents |
 | --- | --- |
 | `clap` | The parameterized package `clap[App AppKind]`: `AppKind`, `DspKind` and `ParamsKind`, which the plugin's types satisfy, `Descriptor`, which reads the facts that the app type declares, and the C code that implements CLAP |
 | `clapinfo` | `clapinfo$Parameter`, the facts of one parameter, which the plugin's package lists and `clap` reads |
+| `widgets` | GUI controls for audio plugins, such as `widgets$Knob`; it imports tessera's `gui` and not `clap`, so a desktop program can use them too |
 
 [`docs/design.md`](docs/design.md) records the design, the decisions behind it and the order of implementation. A host lists a plugin built with clap, processes audio through it, sends it notes and automation, shows and sets its parameters, saves and loads its state, and embeds its GUI in a window. Hosts embed the GUI on Windows, and through X11 on Linux. Nobody has tried it on macOS yet.
 
@@ -32,7 +33,7 @@ zane init gain --yes
 cd gain
 zane update std v0.22
 zane add https://github.com/zane-lang/tessera v0.2 --from-source
-zane add https://github.com/zane-lang/clap v0.1 --from-source
+zane add https://github.com/zane-lang/clap v0.2 --from-source
 ```
 
 Then replace `bin/gain/main.zn` with the three files of this repository's example, [`bin/gain`](bin/gain). The example imports clap's packages from its own repository. Your project reaches them through the key `clap`, so change these lines:
@@ -41,6 +42,7 @@ Then replace `bin/gain/main.zn` with the three files of this repository's exampl
 | --- | --- | --- |
 | `plugin.zn` | `export clap[Gain];` | `export clap.clap[Gain];` |
 | `plugin.zn` and `params.zn` | `import clapinfo;` | `import clap.clapinfo;` |
+| `plugin.zn` | `import widgets;` | `import clap.widgets;` |
 
 Give the plugin its own `Gain.id`, which must differ from the id of every other plugin. On Linux, install the X11 development files, which the plugin links:
 
@@ -78,6 +80,8 @@ xvfb-run zane test
 ```
 
 The test package `test/clap` declares a fake plugin, checks what `clap` reads from its types, and holds a small host in C that loads the plugin through `clap_entry` and opens its window. The tests run on Linux and Windows.
+
+The test package `test/widgets` draws each widget with tessera's CPU renderer and compares the image with a PNG file in `test/widgets/golden/`. A check fails when a channel of any pixel differs by more than 2, and then writes the image it drew as `NAME.actual.png` beside the golden image. When the golden image is missing, the check writes it from the run and fails, so a person looks at every new image before it becomes the reference.
 
 [`bin/gain`](bin/gain) is an example plugin with one knob, and `zane build gain` builds it. CI runs [clap-validator](https://github.com/free-audio/clap-validator) on it.
 

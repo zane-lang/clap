@@ -133,8 +133,9 @@ package synth;
 import std.core$;
 import tessera.gui;
 import clap.clapinfo;
+import clap.widgets;
 
-type Synth = struct { volume Knob; cutoff Knob; }
+type Synth = struct { volume widgets$Knob; cutoff widgets$Knob; }
 type Params = struct { volume Float; cutoff Float; }
 type Dsp = #struct { _rate Float; _volume Float; _cutoff Float; }
 
@@ -144,6 +145,12 @@ Synth.id String("org.example.synth");
 Synth.name String("Synth");
 // ... the other facts of §4.1, the verbs of §3.1 to §3.3
 ```
+
+### 3.6 The `widgets` package
+
+`widgets` holds the controls that audio plugins need and most other programs do not, such as `widgets$Knob`. General controls, such as buttons and text fields, belong to tessera's `gui`. Each widget follows tessera's protocol ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §3): it is a value `struct` with a `size` and a `draw` method, and it reports its value through a field.
+
+`widgets` imports `gui` and not `clap`. A plugin's package can therefore import it, although it cannot import `clap` (§3.4), and a desktop program can use a knob without building the CLAP code. A widget holds a plain value and no parameter ID: the app copies the values between its widgets and `App.Params` in `params` and `show` (§3.1).
 
 ## 4. The plugin's facts
 
@@ -395,6 +402,8 @@ The `clap` repository's test package plays a host. It declares a fake app type w
 - save and load state, and check that the values survive the round trip.
 
 The checks of the parameters run frames without a window. The checks of the window run on Linux and Windows: the fake host opens an X11 or a Win32 window, embeds the GUI through CLAP's `gui` extension and fires the timer. It sends the view clicks, reads the pixels that its window shows, resizes, scales, hides, closes and reopens the GUI, and opens the windows of two instances at once. On Linux they need an X11 display, which may be Xvfb, and a Vulkan driver, which may be Mesa's software driver. On Windows they need a desktop session and the graphics driver that Windows brings.
+
+The test package `test/widgets` draws the widgets with tessera's CPU renderer, compares the images with golden images, and sends the widgets clicks and drags. It needs no window.
 
 A gain plugin in the repository's `bin/` serves as an example, and CI runs it through [clap-validator](https://github.com/free-audio/clap-validator).
 

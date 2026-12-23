@@ -1,0 +1,89 @@
+package widgets;
+
+import std.core$;
+import std.math;
+import tessera.gui;
+
+/// A rotary knob for a value from 0 to 1. Dragging up raises the value, and
+/// a drag of 200 logical pixels covers the whole range.
+type Knob = struct {
+	value Float;
+	_dragging Bool;
+}
+
+Knob(value Float) => init{ value = _clamp(value); _dragging = Bool(false); }
+
+/// 48 by 48 logical pixels, where the constraints allow it.
+gui$Size size(this Knob, c gui$Constraints) => c:gui$fit(gui$Size(48, 48));
+
+/// True while the user drags the knob.
+Bool dragging(this Knob) => this._dragging;
+
+gui$Drawn draw(this Knob, size gui$Size, input gui$Input) mut {
+	// The events in order, so only the motion between the press and the
+	// release turns the knob.
+	r gui$Rect = gui$Rect(0, 0, size);
+	at gui$Point = input:gui$pointer() + ~input:gui$mouseDelta();
+	in(input.events) {
+		(e);
+		at = this!_follow(e, at, r);
+	}
+	// The scale runs clockwise over three quarters of a turn, from the lower
+	// left to the lower right.
+	start Float = _pi() * 0.75;
+	sweep Float = _pi() * 1.5;
+	center gui$Point = gui$Point(size.width / Float(2), size.height / Float(2));
+	radius gui$Px = _shorterSide(size) / Float(2) - gui$Px(Float(3));
+	if(radius < gui$Px(Float(0))) {
+		radius = gui$Px(Float(0));
+	}
+	d gui$Drawn();
+	d!gui$circle(center, radius * Float(0.72), _face());
+	d!gui$arc(center, radius, start, sweep, 4, _track());
+	d!gui$arc(center, radius, start, sweep * this.value, 4, _lit());
+	angle Float = start + sweep * this.value;
+	tip gui$Point = gui$Point(math$cos(angle) * radius, math$sin(angle) * radius);
+	d!gui$line(center + _scaledPoint(tip, Float(0.3)), center + _scaledPoint(tip, Float(0.6)), 3, _mark());
+	return d;
+}
+
+// Applies one event to the knob, and returns the pointer's position after it.
+gui$Point _follow(this Knob, e gui$Event, at gui$Point, r gui$Rect) mut => match (e) {
+	p motion {
+		if(this._dragging) {
+			this.value = _clamp(this.value - (p.y - at.y).value / 200.0);
+		}
+		return p;
+	}
+	c press {
+		if(c.button == gui$MouseButton.left and r:gui$contains(c.at)) {
+			this._dragging = Bool(true);
+		}
+		return c.at;
+	}
+	c release {
+		if(c.button == gui$MouseButton.left) {
+			this._dragging = Bool(false);
+		}
+		return c.at;
+	}
+	[wheel, key, text] => at;
+}
+
+gui$Point _scaledPoint(p gui$Point, by Float) => gui$Point(p.x * by, p.y * by);
+
+gui$Px _shorterSide(size gui$Size) {
+	if(size.height < size.width) {
+		return size.height;
+	}
+	return size.width;
+}
+
+Float _pi() => Float(3.141592653589793);
+Float _clamp(v Float) => math$min(math$max(v, Float(0)), Float(1));
+
+// The colours of the widgets in tessera's `gui`, which keeps them private.
+gui$Color _track() => gui$Color.rgb(58, 64, 77);
+gui$Color _face() => gui$Color.rgb(38, 42, 52);
+gui$Color _lit() => gui$Color.rgb(86, 156, 255);
+gui$Color _mark() => gui$Color.rgb(236, 239, 244);

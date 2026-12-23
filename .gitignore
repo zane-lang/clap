@@ -1,3 +1,5 @@
 # Build output of `zane build` and `zane test`.
 /out/
 compile_commands.json
+# The image a failed golden check drew.
+*.actual.png
