@@ -48,7 +48,9 @@ zane new https://github.com/zane-lang/clap gain
 cd gain
 ```
 
-The project pins clap, and the versions of std and tessera that clap works with. No release of the three publishes prebuilt objects, so `zane` compiles them from source. `zane new` names the package `bin/gain/` after the directory, or after `--name`.
+If `zane` does not know the command `new`, `zane self update` installs a version that has it. If the compiler is not installed, `zane new` prints the command that installs it.
+
+The project pins clap, and the versions of std and tessera that clap works with. No release of the three publishes prebuilt objects, so `zane` compiles them from source. `zane new` names the template's package `gain`, which is in `bin/gain/`, after the new directory, or after `--name`.
 
 Give the plugin its own `Gain.id` in `plugin.zn`, which must differ from the id of every other plugin. On Linux, install the X11 development files, which the plugin links:
 
