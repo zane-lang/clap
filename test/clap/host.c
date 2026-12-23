@@ -42,8 +42,8 @@ struct fake_host {
   int64_t closed, logged;
   /* How often the plugin marked its state as changed. */
   int64_t changes;
-  /* The window, an X11 window's number or an `HWND`, and its connection to
-     X11. */
+  /* The window, an X11 window's number or an `HWND`, and the connection to X11
+     that all windows share. */
   void *display;
   uintptr_t window;
   uint8_t state[256];
@@ -535,8 +535,22 @@ int64_t host_logged(fake_host *host) { return host->logged; }
 
 static void wait_moment(void) { nanosleep(&(struct timespec){.tv_nsec = 10000000}, NULL); }
 
+/* The host's connection to the X server, which stays open until the test program
+   ends. Xvfb resets itself when its last client disconnects, and refuses a client
+   that connects during the reset. The first connection may meet the reset that
+   an earlier program caused, so the function repeats a refused call of
+   `XOpenDisplay` for up to a second. */
+static Display *connection(void) {
+  static Display *display;
+  for (int i = 0; i < 100 && display == NULL; i++) {
+    display = XOpenDisplay(NULL);
+    if (display == NULL) wait_moment();
+  }
+  return display;
+}
+
 bool host_window_open(fake_host *host, int64_t width, int64_t height) {
-  Display *d = host->display = XOpenDisplay(NULL);
+  Display *d = host->display = connection();
   if (d == NULL) return false;
   /* A window manager would place the window; the test needs it at once. */
   XSetWindowAttributes a = {.override_redirect = True, .background_pixel = 0xff00ff};
@@ -549,7 +563,8 @@ bool host_window_open(fake_host *host, int64_t width, int64_t height) {
 }
 
 void host_window_close(fake_host *host) {
-  XCloseDisplay(host->display);
+  XDestroyWindow(host->display, host->window);
+  XSync(host->display, False);
   host->display = NULL;
 }
 
@@ -582,6 +597,12 @@ bool host_view_measures(fake_host *host, int64_t width, int64_t height) {
   Window view = child(host);
   return view != 0 && XGetWindowAttributes(host->display, view, &a) && a.width == width &&
          a.height == height && a.map_state == IsViewable;
+}
+
+static bool is_hidden(fake_host *host) {
+  XWindowAttributes a;
+  Window view = child(host);
+  return view != 0 && XGetWindowAttributes(host->display, view, &a) && a.map_state != IsViewable;
 }
 
 int64_t host_pixel(fake_host *host, int64_t x, int64_t y) {
@@ -644,6 +665,11 @@ bool host_view_measures(fake_host *host, int64_t width, int64_t height) {
          size.bottom == height && IsWindowVisible(view);
 }
 
+static bool is_hidden(fake_host *host) {
+  HWND view = child(host);
+  return view != NULL && !IsWindowVisible(view);
+}
+
 int64_t host_pixel(fake_host *host, int64_t x, int64_t y) {
   POINT at = {(LONG)x, (LONG)y};
   ClientToScreen((HWND)host->window, &at);
@@ -654,6 +680,14 @@ int64_t host_pixel(fake_host *host, int64_t x, int64_t y) {
 }
 
 #endif
+
+bool host_view_hides(fake_host *host) {
+  for (int i = 0; i < 100; i++) {
+    if (is_hidden(host)) return true;
+    wait_moment();
+  }
+  return false;
+}
 
 zane_bytes host_gui_api(fake_host *host) { return text(clap_window(host->window).api); }
 

@@ -70,6 +70,7 @@ type Host = #extern{ cType = "fake_host"; global = "fake_host_state"; }
 @primitives$Unit _tick(this Host, frames @primitives$I64) mut foreign "host_tick";
 @primitives$Unit _pointer(this Host, x @primitives$I64, y @primitives$I64, down @primitives$Bool) mut foreign "host_pointer";
 @primitives$Bool _viewMeasures(this Host, width @primitives$I64, height @primitives$I64) mut foreign "host_view_measures";
+@primitives$Bool _viewHides(this Host) mut foreign "host_view_hides";
 @primitives$I64 _pixel(this Host, x @primitives$I64, y @primitives$I64) mut foreign "host_pixel";
 
 /// The checks that play the host: the calls to the host and the checks' tally
