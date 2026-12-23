@@ -4,5 +4,5 @@ version-pattern v*.+
 deps [
     key      version  from
     std      v0.24    source
-    tessera  v0.4     source
+    tessera  v0.5     source
 ]
