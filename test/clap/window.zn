@@ -74,6 +74,13 @@ Unit window(this Session) mut {
 	this!_point(240, 50, Bool(false));
 	this!check(this!_shows(235, white) and this!_shows(245, blue) and Int(this._host!_flushRequests()) == requests + 1, "a click edits the value");
 	this!check(this!_process(4) and this!_reports(0.75) and this!_holds(0, 0.75, 0.0), "the next block reports the click and follows it");
+	this!_point(80, 50, Bool(true));
+	this!check(this!_shows(75, white) and this!_shows(85, blue) and this!_process(4) and this!_tells("bv"), "a press starts a gesture");
+	this!check(Bool(this._host!_guiHide()) and this!_process(4) and this!_tells("e") and this!_value(7) == 0.25, "a window that hides ends the gesture");
+	this!check(Bool(this._host!_guiShow()), "the window shows after the gesture");
+	this!_point(240, 50, Bool(true));
+	this!_point(240, 50, Bool(false));
+	this!check(this!_shows(235, white) and this!_shows(245, blue) and this!_process(4) and this!_tells("bve"), "the next click is a gesture of its own");
 	this._host!_deactivate();
 
 	// The size.

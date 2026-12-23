@@ -11,6 +11,11 @@ type Audio = #struct {
 	_rate Float;
 	_maxFrames Int;
 	_shown _Shown;
+	// The DSP's readings after the last block, which main-thread calls read.
+	_readings List[F32];
+	// The revision of the last notes that this DSP does not play, because the
+	// user played them before the activation.
+	_silent Int;
 }
 
 // The values the DSP uses, which main-thread calls read, and the revision of
@@ -28,7 +33,7 @@ Audio(rate Float, maxFrames Int, request _Request) {
 		(parameter);
 		dsp!automate(parameter.id, request.values:value(parameter.id));
 	}
-	return init{ _dsp = dsp; _rate = rate; _maxFrames = maxFrames; _shown = _Shown(request.values, request.reported); }
+	return init{ _dsp = dsp; _rate = rate; _maxFrames = maxFrames; _shown = _Shown(request.values, request.reported); _readings = List(F32); _silent = request.revision; }
 }
 
 _Shown(values App.Params, revision Int) => init{ values; revision; }
@@ -45,6 +50,9 @@ type _Event = struct {
 	// The parameter's value or the note's velocity.
 	value Float;
 }
+
+// The event of a note that the user starts or ends in the plugin's window.
+_Event(action Int, note clapinfo$Note) => init{ action; time = Int(0); id = note.key; channel = note.channel; value = note.velocity; }
 
 // The actions of events, as `native/exports.h` numbers them.
 _automation Int(0);
@@ -96,8 +104,8 @@ Int _min(left Int, right Int) {
 	return right;
 }
 
-// Hands the DSP the edits and loads of the main thread since the last call,
-// and returns the edits, which clap reports to the host.
+// Hands the DSP the edits, the loads and the notes of the main thread since the
+// last call, and returns what clap reports to the host.
 List[_Report] _follow(this Audio, request _Request) mut {
 	reports List[_Report] = request:_edited(this._shown.revision);
 	loaded Bool = this._shown.revision < request.loaded;
@@ -106,6 +114,12 @@ List[_Report] _follow(this Audio, request _Request) mut {
 		if(loaded or this._shown.revision < request.edits[i]) {
 			id Int = App.Params.list[i].id;
 			this._dsp!automate(id, request.values:value(id));
+		}
+	}
+	in(request.notes) {
+		(note);
+		if(this._shown.revision < note.revision and this._silent < note.revision) {
+			this!_handle(note.event);
 		}
 	}
 	this._shown.revision = request.revision;
@@ -169,6 +183,7 @@ process _Block(this Audio, instance Instance, frames @primitives$I64, input List
 		(parameter);
 		this._shown.values!set(parameter.id, this._dsp:value(parameter.id));
 	}
+	this._readings = this._dsp:readings();
 	return _Block(samples, reports);
 } export "zane_clap_process";
 

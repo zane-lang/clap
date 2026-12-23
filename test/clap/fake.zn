@@ -7,15 +7,18 @@ import clapinfo;
 /// The fake plugin the tests run: a gain with a second, stepped parameter.
 /// The tests act as the user through the window's size: at a height of 1 the
 /// user turns the gain's knob to a hundredth of the width, at 2 the user takes
-/// hold of the knob, and at 3 the user lets go. A press sets the gain to its
+/// hold of the knob, and at 3 the user lets go. At 4 the user plays a note, and
+/// at 5 the app sets the gain to the DSP's reading. A press sets the gain to its
 /// place across the window, which the app paints white up to the gain and blue
 /// beyond it.
 type Fake = struct {
 	_values Values;
 	_held Bool;
+	_playing List[clapinfo$Note];
+	_reading Float;
 }
 
-Fake() => init{ _values = Values(); _held = Bool(false); }
+Fake() => init{ _values = Values(); _held = Bool(false); _playing = List(clapinfo$Note); _reading = Float(~1); }
 
 alias Fake.Dsp = Gain;
 alias Fake.Params = Values;
@@ -44,6 +47,13 @@ gui$Drawn frame(this Fake, input gui$Input, size gui$Size) mut {
 	if(size.height.value == Float(3)) {
 		this._held = Bool(false);
 	}
+	this._playing = List(clapinfo$Note);
+	if(size.height.value == Float(4)) {
+		this._playing!push(clapinfo$Note(2, 1, Float(0.5)));
+	}
+	if(size.height.value == Float(5)) {
+		this._values.gain = this._reading;
+	}
 	in(input.events) {
 		(event);
 		this!_follow(event, size);
@@ -57,12 +67,34 @@ gui$Drawn frame(this Fake, input gui$Input, size gui$Size) mut {
 Unit _follow(this Fake, event gui$Event, size gui$Size) mut => match (event) {
 	click press {
 		this._values.gain = click.at.x.value / size.width.value;
+		this._held = Bool(true);
 		return Unit();
 	}
-	[motion, release, wheel, key, text] => Unit();
+	release {
+		this._held = Bool(false);
+		return Unit();
+	}
+	[motion, wheel, key, text, paste, modifiers, drop] => Unit();
 }
 
 Values params(this Fake) => this._values;
+
+List[Int] held(this Fake) {
+	if(this._held) {
+		return List([Int(7)]);
+	}
+	return List(Int);
+}
+
+List[clapinfo$Note] playing(this Fake) => this._playing;
+
+Unit hear(this Fake, readings List[F32]) mut {
+	this._reading = Float(~1);
+	if(readings:size() == 1) {
+		this._reading = Float(readings[1]);
+	}
+	return Unit();
+}
 
 /// The gain's knob has a stop at each quarter, so it shows the nearest stop. It
 /// ignores the shown value while the user holds it.
@@ -164,3 +196,6 @@ List[F32] render(this Gain, frames Int, input List[F32]) mut {
 }
 
 Float value(this Gain, id Int) => this._values:value(id);
+
+/// The number that the last note call set.
+List[F32] readings(this Gain) => List([F32.round(this._note)]);

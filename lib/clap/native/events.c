@@ -93,12 +93,22 @@ int64_t zane_clap_convert(zane_clap_plugin *state, const clap_input_events_t *in
   return count;
 }
 
-static void forget(zane_clap_plugin *state, uint32_t index) {
-  if (state->unreported[index].waiting) state->unreported_count--;
-  state->unreported[index].waiting = false;
+/* Whether clap has to send the host an event about a parameter. */
+static bool differs(const zane_clap_unreported *edit) { return edit->waiting || edit->held != edit->gesture; }
+
+/* Starts or ends a gesture, which marks the edits of one drag. */
+static bool mark(const clap_output_events_t *out, clap_id id, bool begins) {
+  clap_event_param_gesture_t event = {
+      .header = {.size = sizeof event,
+                 .time = 0,
+                 .space_id = CLAP_CORE_EVENT_SPACE_ID,
+                 .type = begins ? CLAP_EVENT_PARAM_GESTURE_BEGIN : CLAP_EVENT_PARAM_GESTURE_END},
+      .param_id = id,
+  };
+  return out->try_push(out, &event.header);
 }
 
-static bool report(const clap_output_events_t *out, clap_id id, double value) {
+static bool change(const clap_output_events_t *out, clap_id id, double value) {
   clap_event_param_value_t event = {
       .header = {.size = sizeof event,
                  .time = 0,
@@ -114,31 +124,56 @@ static bool report(const clap_output_events_t *out, clap_id id, double value) {
   return out->try_push(out, &event.header);
 }
 
+/* Sends the host the events that it lacks about a parameter. An edit without a
+   drag, such as a click on a switch, becomes a gesture of its own. The host's
+   `try_push` may fail for any of the events, and the next call then goes on from
+   there. */
+static void report(zane_clap_unreported *edit, clap_id id, const clap_output_events_t *out) {
+  if ((edit->held || edit->waiting) && !edit->gesture) {
+    if (!mark(out, id, true)) return;
+    edit->gesture = true;
+  }
+  if (edit->waiting) {
+    if (!change(out, id, edit->value)) return;
+    edit->waiting = false;
+  }
+  if (!edit->held && edit->gesture && mark(out, id, false)) edit->gesture = false;
+}
+
 /* The index of the parameter whose ID is `id`, which exists. */
 static uint32_t index_of(int64_t id) {
   return (uint32_t)(zane_clap_parameter((clap_id)id) - zane_clap_plugin_info.parameters);
 }
 
+static void count_unreported(zane_clap_plugin *state) {
+  state->unreported_count = 0;
+  for (uint32_t i = 0; i < zane_clap_plugin_info.parameter_count; i++)
+    if (differs(&state->unreported[i])) state->unreported_count++;
+}
+
 void zane_clap_report_all(zane_clap_plugin *state, int64_t count, zane_clap_list reports,
                           const clap_output_events_t *out) {
-  /* The loaded values replace every edit before them. */
   bool loaded = atomic_exchange(&state->loaded, false);
-  for (uint32_t i = 0; loaded && i < zane_clap_plugin_info.parameter_count; i++) forget(state, i);
+  if (!loaded && reports.items.count == 0 && state->unreported_count == 0) return;
+
+  /* The loaded values replace every edit before them. */
+  uint32_t parameters = zane_clap_plugin_info.parameter_count;
+  for (uint32_t i = 0; loaded && i < parameters; i++) state->unreported[i].waiting = false;
 
   const zane_clap_report *edits = reports.items.data;
   for (size_t i = 0; i < reports.items.count; i++) {
     zane_clap_unreported *edit = &state->unreported[index_of(edits[i].id)];
-    if (!edit->waiting) state->unreported_count++;
-    *edit = (zane_clap_unreported){.waiting = true, .value = edits[i].value};
+    edit->held = edits[i].held;
+    if (!edits[i].edited) continue;
+    edit->waiting = true;
+    edit->value = edits[i].value;
   }
-  if (state->unreported_count == 0) return;
 
-  for (uint32_t i = 0; out != NULL && i < zane_clap_plugin_info.parameter_count; i++)
-    if (state->unreported[i].waiting &&
-        report(out, zane_clap_plugin_info.parameters[i].id, state->unreported[i].value))
-      forget(state, i);
+  for (uint32_t i = 0; out != NULL && i < parameters; i++)
+    report(&state->unreported[i], zane_clap_plugin_info.parameters[i].id, out);
 
   /* The host's values of this call are later than the edits still waiting. */
-  for (int64_t i = 0; state->unreported_count > 0 && i < count; i++)
-    if (state->events[i].action == ZANE_CLAP_AUTOMATION) forget(state, index_of(state->events[i].id));
+  for (int64_t i = 0; i < count; i++)
+    if (state->events[i].action == ZANE_CLAP_AUTOMATION) state->unreported[index_of(state->events[i].id)].waiting = false;
+  count_unreported(state);
 }

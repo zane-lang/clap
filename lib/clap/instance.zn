@@ -11,9 +11,13 @@ type Instance = #struct {
 	_app App;
 	_request _Request;
 	_window desktop$Embedded;
+	// The DSP's readings for the next frame.
+	_readings List[F32];
+	// The time of the last frame, in seconds.
+	_time Float;
 }
 
-Instance(window ^desktop$Embedded) => init{ _app = App(); _request = _Request(App.Params()); _window = window; }
+Instance(window ^desktop$Embedded) => init{ _app = App(); _request = _Request(App.Params()); _window = window; _readings = List(F32); _time = Float(0); }
 
 // The parameter values of the main thread, which `process` reads. Each edit
 // by the user and each state load has the next number as its revision.
@@ -22,6 +26,14 @@ type _Request = struct {
 	// The revision of the last edit of each parameter, in the order of
 	// `App.Params.list`.
 	edits List[Int];
+	// Whether the user holds each parameter's widget, and the revision at which
+	// that last changed.
+	held List[Bool];
+	holds List[Int];
+	// The notes that the user plays in the window and the calls for them, which
+	// the DSP may not have followed yet.
+	playing List[clapinfo$Note];
+	notes List[_Played];
 	// The revision of the last state load.
 	loaded Int;
 	revision Int;
@@ -32,28 +44,50 @@ type _Request = struct {
 _Request(values App.Params) => init{
 	values;
 	edits = List(App.Params.list:size(), Int(0));
+	held = List(App.Params.list:size(), Bool(false));
+	holds = List(App.Params.list:size(), Int(0));
+	playing = List(clapinfo$Note);
+	notes = List(_Played);
 	loaded = Int(0);
 	revision = Int(0);
 	reported = Int(0);
 }
 
-// The value of a parameter that the user edited, for the host. The C `struct`
-// in `native/exports.h` has the same fields.
+// A note call for the DSP, and the revision of the frame in which the user
+// caused it.
+type _Played = struct {
+	revision Int;
+	event _Event;
+}
+
+_Played(revision Int, event _Event) => init{ revision; event; }
+
+// The number of note calls that wait for the DSP at most. While the plugin is
+// inactive, no DSP takes them.
+_mostNotes Int(256);
+
+// The report for the host about one parameter: whether the user edited it, its
+// value, and whether the user holds its widget. The C `struct` in
+// `native/exports.h` has the same fields.
 type _Report = struct {
 	id Int;
 	value Float;
+	edited Int;
+	held Int;
 }
 
-_Report(id Int, value Float) => init{ id; value; }
+_Report(id Int, value Float, edited Bool, held Bool) => init{ id; value; edited = _flag(edited); held = _flag(held); }
 
-// The parameters that the user edited after the revision `known`.
+// The parameters that the user edited, took hold of or let go of after the
+// revision `known`.
 List[_Report] _edited(this _Request, known Int) {
 	reports List[_Report] = List(_Report);
 	loop(App.Params.list:size()) {
 		(i);
-		if(known < this.edits[i]) {
+		edited Bool = known < this.edits[i];
+		if(edited or known < this.holds[i]) {
 			id Int = App.Params.list[i].id;
-			reports!push(_Report(id, this.values:value(id)));
+			reports!push(_Report(id, this.values:value(id), edited, this.held[i]));
 		}
 	}
 	return reports;
@@ -63,6 +97,14 @@ List[_Report] _edited(this _Request, known Int) {
 // load the DSP has not followed yet keeps its value.
 Unit _take(this _Request, shown _Shown) mut {
 	this.reported = shown.revision;
+	waiting List[_Played] = List(_Played);
+	in(this.notes) {
+		(note);
+		if(shown.revision < note.revision) {
+			waiting!push(note);
+		}
+	}
+	this.notes = waiting;
 	if(shown.revision < this.loaded) {
 		return Unit();
 	}
@@ -76,11 +118,15 @@ Unit _take(this _Request, shown _Shown) mut {
 	return Unit();
 }
 
-// Records an edit of each parameter whose value differs between the app
-// before a frame and the app after it. Returns whether there is one.
-Bool _edit(this _Request, before App.Params, after App.Params) mut {
+// Records the user's actions in a frame: an edit of each parameter whose value
+// differs between the app before the frame and the app after it, the widgets
+// that the user took hold of or let go of, and the notes. Returns whether the
+// user did any of them.
+Bool _record(this _Request, before App.Params, app App) mut {
+	after App.Params = app:params();
+	held List[Int] = app:held();
 	revision Int = this.revision + 1;
-	edited Bool = Bool(false);
+	edited Bool = this!_play(app:playing(), revision);
 	loop(App.Params.list:size()) {
 		(i);
 		id Int = App.Params.list[i].id;
@@ -89,11 +135,55 @@ Bool _edit(this _Request, before App.Params, after App.Params) mut {
 			this.edits[i] = revision;
 			edited = Bool(true);
 		}
+		holds Bool = held:contains(id);
+		if(~(holds == this.held[i])) {
+			this.held[i] = holds;
+			this.holds[i] = revision;
+			edited = Bool(true);
+		}
 	}
 	if(edited) {
 		this.revision = revision;
 	}
 	return edited;
+}
+
+// Records the notes that started and ended since the last frame, in which
+// `playing` replaces `this.playing`. Returns whether there is one.
+Bool _play(this _Request, playing List[clapinfo$Note], revision Int) mut {
+	calls List[_Event] = List(_Event);
+	in(this.playing) {
+		(note);
+		if(~_holdsKey(playing, note)) {
+			calls!push(_Event(_noteOff, note));
+		}
+	}
+	in(playing) {
+		(note);
+		if(~_holdsKey(this.playing, note)) {
+			calls!push(_Event(_noteOn, note));
+		}
+	}
+	in(calls) {
+		(call);
+		this.notes!push(_Played(revision, call));
+	}
+	extra Int = this.notes:size() - _mostNotes;
+	if(0 < extra) {
+		this.notes = this.notes:slice(extra + 1, _mostNotes);
+	}
+	this.playing = playing;
+	return 0 < calls:size();
+}
+
+// Whether `notes` holds a note with the key and the channel of `note`.
+Bool _holdsKey(notes List[clapinfo$Note], note clapinfo$Note) {
+	found Bool = Bool(false);
+	in(notes) {
+		(other);
+		found = found or other.key == note.key and other.channel == note.channel;
+	}
+	return found;
 }
 
 // The result of a frame. The C `struct` in `native/exports.h` has the same
@@ -111,16 +201,32 @@ _Frame(edited Bool, open Bool, failure String) => init{ edited = _flag(edited); 
 // it holds then (design §7.2). While no window is open, the frame has no events
 // and draws nothing.
 _Frame _frame(this Instance, time Int) mut {
+	this._time = Float(time) / Float(1000000000);
 	this._app!show(this._request.values);
+	this._app!hear(this._readings);
+	this._readings = List(F32);
 	before App.Params = this._app:params();
-	input gui$Input = this._window!desktop$input(Float(time) / Float(1000000000));
+	input gui$Input = this._window!desktop$input(this._time);
 	drawn gui$Drawn = this._app!frame(input, this._window:desktop$size());
-	edited Bool = this._request!_edit(before, this._app:params());
+	app App = this._app;
+	edited Bool = this._request!_record(before, app);
 	open Bool = this._window!desktop$isOpen();
 	this._window!desktop$draw(drawn) ? failure {
 		return _Frame(edited, open, failure);
 	}
 	return _Frame(edited, open, String(""));
+}
+
+// Runs a frame in which the user releases the mouse button outside every widget.
+// A window that closes or hides sends no release, and a drag would go on.
+Bool _letGo(this Instance) mut {
+	this._app!show(this._request.values);
+	before App.Params = this._app:params();
+	away gui$Px = gui$Px(~Float(1000000));
+	release gui$Event = gui$Event.release(gui$Click(gui$Point(away, away), gui$MouseButton.left));
+	this._app!frame(gui$Input(gui$Point(away, away), List([release]), this._time, Float(0)), this._window:desktop$size());
+	app App = this._app;
+	return this._request!_record(before, app);
 }
 
 createInstance ^Instance(windows desktop$Windows) {
@@ -135,6 +241,11 @@ follow @primitives$Unit(this Instance, audio Audio) mut {
 	this._request!_take(audio._shown);
 	return @primitives$Unit();
 } export "zane_clap_follow";
+
+hear @primitives$Unit(this Instance, audio Audio) mut {
+	this._readings = audio._readings;
+	return @primitives$Unit();
+} export "zane_clap_hear";
 
 parameterValue @primitives$F64(this Instance, id @primitives$I64) {
 	return @primitives$F64(this._request.values:value(Int(id)));
@@ -169,6 +280,10 @@ openWindow _Text(this Instance, parent @primitives$I64, width @primitives$F64, h
 	}
 	return _Text(String(""));
 } export "zane_clap_gui_open";
+
+letGo @primitives$Bool(this Instance) mut {
+	return @primitives$Bool(this!_letGo());
+} export "zane_clap_let_go";
 
 closeWindow @primitives$Unit(this Instance) mut {
 	this._window!desktop$close();

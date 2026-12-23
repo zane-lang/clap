@@ -30,6 +30,10 @@ struct fake_host {
   /* The events the plugin sent during the last call. */
   clap_event_param_value_t reports[MAX_EVENTS];
   uint32_t report_count;
+  /* The events of the last block or flush, one letter each: `b` and `e` for the
+     start and the end of a gesture, and `v` for a value. */
+  char told[MAX_EVENTS + 1];
+  uint32_t told_count;
   bool refuses; /* the plugin's events and timers */
   int64_t rescans, flush_requests;
   /* The plugin's timer, or CLAP_INVALID_ID, and how often the GUI closed and
@@ -262,8 +266,12 @@ static const clap_event_header_t *CLAP_ABI events_get(const clap_input_events_t 
 static bool CLAP_ABI events_push(const clap_output_events_t *list,
                                  const clap_event_header_t *event) {
   fake_host *host = list->ctx;
-  if (host->refuses || event->type != CLAP_EVENT_PARAM_VALUE || host->report_count == MAX_EVENTS)
-    return false;
+  if (host->refuses || host->told_count == MAX_EVENTS) return false;
+  host->told[host->told_count++] = event->type == CLAP_EVENT_PARAM_GESTURE_BEGIN ? 'b'
+                                   : event->type == CLAP_EVENT_PARAM_GESTURE_END ? 'e'
+                                                                                : 'v';
+  host->told[host->told_count] = '\0';
+  if (event->type != CLAP_EVENT_PARAM_VALUE) return true;
   host->reports[host->report_count++] = *(const clap_event_param_value_t *)event;
   return true;
 }
@@ -292,7 +300,8 @@ bool host_process(fake_host *host, int64_t frames) {
       .in_events = &in_events,
       .out_events = &out_events,
   };
-  host->report_count = 0;
+  host->report_count = host->told_count = 0;
+  host->told[0] = '\0';
   clap_process_status status = host->plugin->process(host->plugin, &process);
   host->event_count = 0;
   return status != CLAP_PROCESS_ERROR;
@@ -306,6 +315,8 @@ void host_refuses(fake_host *host, bool refuses) { host->refuses = refuses; }
 
 int64_t host_reports(fake_host *host) { return host->report_count; }
 
+zane_bytes host_told(fake_host *host) { return text(host->told); }
+
 bool host_reported(fake_host *host, int64_t index, int64_t id, double value) {
   return index < host->report_count && host->reports[index].param_id == (clap_id)id &&
          host->reports[index].value == value;
@@ -318,7 +329,8 @@ static const clap_plugin_params_t *params(fake_host *host) {
 void host_flush(fake_host *host) {
   clap_input_events_t in_events = {host, events_size, events_get};
   clap_output_events_t out_events = {host, events_push};
-  host->report_count = 0;
+  host->report_count = host->told_count = 0;
+  host->told[0] = '\0';
   params(host)->flush(host->plugin, &in_events, &out_events);
   host->event_count = 0;
 }

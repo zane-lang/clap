@@ -99,6 +99,8 @@ static void end_audio(zane_clap_plugin *state) {
 
 static void CLAP_ABI plugin_destroy(const clap_plugin_t *plugin) {
   zane_clap_plugin *state = zane_clap_state_of(plugin);
+  /* The host takes no request from here on. */
+  state->host_params = NULL;
   zane_clap_gui_end(state);
   end_audio(state);
   zane_clap_destroy(state->instance);

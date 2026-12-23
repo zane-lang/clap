@@ -22,6 +22,15 @@ gui$Drawn frame(this AppKind, input gui$Input, size gui$Size) mut;
 AppKind.Params params(this AppKind);
 /// Sets the widgets to the parameter values in `shown`.
 Unit show(this AppKind, shown AppKind.Params) mut;
+/// The IDs of the parameters whose widgets the user holds, as during a drag. The
+/// host then treats all edits from the start of the drag to its end as one.
+List[Int] held(this AppKind);
+/// The notes that the user holds on the app's own keyboard, which clap hands to
+/// the DSP.
+List[clapinfo$Note] playing(this AppKind);
+/// Takes the numbers that the DSP's `readings` returned after the last block, for
+/// the app's displays. The list is empty while the plugin is inactive.
+Unit hear(this AppKind, readings List[F32]) mut;
 
 AppKind.id String;
 AppKind.name String;
@@ -63,6 +72,9 @@ Unit choke(this DspKind, key Int, channel Int) mut;
 List[F32] render(this DspKind, frames Int, input List[F32]) mut;
 /// The value the DSP uses for the parameter `id`.
 Float value(this DspKind, id Int);
+/// The numbers that the app's displays show, such as levels and samples. The
+/// plugin decides what each place of the list holds.
+List[F32] readings(this DspKind);
 
 /// The kind of the type that holds a plugin's parameter values. The two
 /// threads copy a value of it, so it should hold no list (design §3.3).
