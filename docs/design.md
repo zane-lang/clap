@@ -430,10 +430,10 @@ Each frame in which the user edits a parameter, takes hold of a widget, lets go 
 
 A host records automation from the GUI only when the plugin reports each edit as an output event, so clap has to separate the user's edits from values that only follow the host. In each frame, clap
 
-1. calls `this._app!show(values)` with the current values,
-2. reads `this._app:params()`,
-3. calls `this._app!frame(input, size)`,
-4. reads `this._app:params()` again, and counts each parameter whose value differs between the two readings as edited.
+1. calls `this._main!show(values)` with the current values,
+2. reads `this._main:params()`,
+3. calls `this._main!draw(size, input)`,
+4. reads `this._main:params()` again, and counts each parameter whose value differs between the two readings as edited.
 
 `show` can change what the main widget holds, and only `draw` receives the user's input, so a difference between the readings comes from `draw`. Comparing the second reading with the values passed to `show`, or with the reading of the frame before, would give wrong edits in two cases:
 
@@ -446,7 +446,7 @@ The host's `try_push` may fail, and the DSP follows the edit nevertheless. clap'
 
 A main widget must therefore change a parameter in `draw` only when the user edits it. A widget that animates a knob towards its shown value keeps the animated position in a field of its own, which `params` does not return.
 
-A host groups the edits of one drag into one automation pass, and one step of its undo history, when the plugin marks the drag with *gesture* events. After each frame, clap calls `this._app:held()` and compares the IDs with those of the frame before. A new ID starts a gesture, and an ID that is gone ends it. An edit of a parameter that the user does not hold, such as a click on a switch, becomes a gesture of its own: clap reports its start, the value and its end together. The host's `try_push` may fail for any of the three events, and the next block or flush then continues with that event. When the user takes hold of the widget again before the host accepts the end, clap sends that end first, and then starts the next gesture.
+A host groups the edits of one drag into one automation pass, and one step of its undo history, when the plugin marks the drag with *gesture* events. After each frame, clap calls `this._main:held()` and compares the IDs with those of the frame before. A new ID starts a gesture, and an ID that is gone ends it. An edit of a parameter that the user does not hold, such as a click on a switch, becomes a gesture of its own: clap reports its start, the value and its end together. The host's `try_push` may fail for any of the three events, and the next block or flush then continues with that event. When the user takes hold of the widget again before the host accepts the end, clap sends that end first, and then starts the next gesture.
 
 A window that closes or hides during a drag receives no release of the mouse button. clap therefore runs one more frame before the window goes, whose only event is a release far outside the window. The widgets end their drags in it, and clap ends the gestures.
 
@@ -486,7 +486,7 @@ The GUI embeds itself through the window API of its platform: `win32`, `cocoa` o
 
 clap registers one timer with the host's timer-support extension when the window opens, at 16 milliseconds, which is about 60 frames a second. Each time the timer fires, clap's C code reads the platform's monotonic clock, calls `zane_clap_follow` and `zane_clap_hear` (while the plugin is active), and then calls `zane_clap_frame` with the reading as an `I64` of nanoseconds. `zane_clap_frame` converts the reading to seconds, the unit of `gui$Input`, and `view!input(time)` builds the input from that time, the time since the previous frame and every event that arrived since then. clap passes the window's current size, calls the main widget's `draw` once and draws the result. A widget reads the frame's time through `input:time()` and `input:delta()`, as under tessera's desktop runner ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §5.4), so the plugin reads no clock in Zane.
 
-clap calls `draw` on every tick, with or without events, so a value that the host automates shows on the next tick. The view compares each drawing with the picture that it shows and leaves the GPU alone while the two are the same ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §5.4). A main widget that wants to skip the work of drawing too caches its last `gui$Drawn` in a field and returns it when nothing has changed. An animated widget, such as a meter, draws again on the next tick and advances by `input:delta()`. tessera's desktop runner calls `draw` less often while the picture rests. `Meter` therefore calls `gui$wake` while a peak's mark falls, because the mark's edges lie on whole pixels and several frames may show the same picture. While the host hides the window, clap stops the timer and the main widget runs no frames.
+clap calls `draw` on every tick, with or without events, so a value that the host automates shows on the next tick. The view compares each drawing with the picture that it shows and leaves the GPU alone while the two are the same ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §5.4). A main widget that wants to skip the work of drawing too caches its last `gui$Drawn` in a field and returns it when nothing has changed. An animated widget, such as a meter, draws again on the next tick and advances by `input:delta()`. tessera's desktop runner calls `draw` less often while the picture rests. `Meter` therefore calls `gui$wake` while a peak's mark falls, because the mark's edges lie on whole pixels and several frames may show the same picture. `Spectrum` needs no request, because each step of its fall changes the picture. While the host hides the window, clap stops the timer and the main widget runs no frames.
 
 When the GPU fails, clap writes the reason to the host's log, closes the window, stops the timer and calls the host's `closed`. The host may then destroy the GUI and create it again. The audio goes on without the window. clap does the same, without an entry in the log, when the host has destroyed the parent window before it calls `gui.destroy`: the view closes, and the next frame finds that out through `view!isOpen()`.
 
@@ -496,7 +496,7 @@ The host sets the window's size through `gui.set_size` and its scale through `gu
 
 ### 8.4 Readings for the displays
 
-A meter, a scope or a spectrum shows what the DSP computed. At the end of each block, `process` calls `this._dsp:readings()` and stores the result in the `Audio`. Before each frame, `zane_clap_hear` reads the list as a snapshot, and clap passes it to `this._app!hear(readings)`. The list is empty while the plugin is inactive, so a meter can fall to silence.
+A meter, a scope or a spectrum shows what the DSP computed. At the end of each block, `process` calls `this._dsp:readings()` and stores the result in the `Audio`. Before each frame, `zane_clap_hear` reads the list as a snapshot, and clap passes it to `this._main!hear(readings)`. The list is empty while the plugin is inactive, so a meter can fall to silence.
 
 The readings are one list of `F32` numbers, and the plugin decides what each place holds. The DSP and the main widget are the plugin's own types, so both know the order. [`templates/gain`](../templates/gain) returns the level of each channel in decibels:
 

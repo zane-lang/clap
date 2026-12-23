@@ -27,8 +27,9 @@ type _Shown = struct {
 	revision Int;
 }
 
-/// Makes the DSP, hands it the main widget's data and sets each parameter to its value in
-/// `request`. The first block reports the edits not reported before.
+/// Makes the DSP, hands it the main widget's data and sets each parameter to
+/// its value in `request`. The first block reports the edits not reported
+/// before.
 Audio(rate Float, maxFrames Int, request _Request, data _Data) {
 	dsp ^Plugin.Dsp = Plugin.Dsp(rate, maxFrames);
 	dsp!receive(data.bytes);

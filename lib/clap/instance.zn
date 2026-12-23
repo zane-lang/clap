@@ -16,8 +16,8 @@ type Instance = #struct {
 	_readings List[F32];
 	// The time of the last frame, in seconds.
 	_time Float;
-	// Whether the user holds the left mouse button, and whether the main widget's data changed
-	// since the last call of the host's `mark_dirty`.
+	// Whether the user holds the left mouse button, and whether the main
+	// widget's data changed since the last call of the host's `mark_dirty`.
 	_pressed Bool;
 	_unsaved Bool;
 }
@@ -27,7 +27,8 @@ Instance(window ^desktop$Embedded) {
 	return init{ _main = main; _data = _Data(main:data(), Int(0)); _request = _Request(Plugin.Main.Params()); _window = window; _readings = List(F32); _time = Float(0); _pressed = Bool(false); _unsaved = Bool(false); }
 }
 
-// The main widget's data, which `process` reads, and the number of times it changed.
+// The main widget's data, which `process` reads, and the number of times it
+// changed.
 type _Data = struct {
 	bytes List[U8];
 	revision Int;
@@ -77,9 +78,9 @@ Unit _hold(this Instance, event gui$Event) mut => match (event) {
 	[motion, wheel, key, text, paste, modifiers, drop, picked] => Unit();
 }
 
-// Takes over the main widget's data after a frame with `events`. Returns whether the host
-// has a change to learn of. A host may add a step to its undo history for each
-// call, so a drag counts once, at its end.
+// Takes over the main widget's data after a frame with `events`. Returns
+// whether the host has a change to learn of. A host may add a step to its undo
+// history for each call, so a drag counts once, at its end.
 Bool _changes(this Instance, events List[gui$Event]) mut {
 	in(events) {
 		(event);
@@ -200,9 +201,9 @@ Unit _take(this _Request, shown _Shown) mut {
 }
 
 // Records the user's actions in a frame: an edit of each parameter whose value
-// differs between the main widget before the frame and the main widget after it, the widgets
-// that the user took hold of or let go of, and the notes. Returns whether the
-// user did any of them.
+// differs between the main widget before the frame and the main widget after
+// it, the widgets that the user took hold of or let go of, and the notes.
+// Returns whether the user did any of them.
 Bool _record(this _Request, before Plugin.Main.Params, main Plugin.Main) mut {
 	after Plugin.Main.Params = main:params();
 	held List[Int] = main:held();
@@ -286,8 +287,8 @@ Bool _holdsKey(notes List[clapinfo$Note], note clapinfo$Note) {
 }
 
 // Whether a frame edited a parameter, took hold of a widget or played a note, and
-// whether it changed the main widget's data. The C `struct` in `native/exports.h` has the
-// same fields.
+// whether it changed the main widget's data. The C `struct` in
+// `native/exports.h` has the same fields.
 type _Change = struct {
 	edited Int;
 	unsaved Int;
@@ -305,10 +306,10 @@ type _Frame = struct {
 
 _Frame(change _Change, open Bool, failure String) => init{ change; open = _flag(open); failure = _Text(failure); }
 
-// Runs one frame of the main widget and draws it into the window. The main widget shows the
-// current values first, and the frame's edits are measured against the values
-// it holds then (design §7.2). While no window is open, the frame has no events
-// and draws nothing.
+// Runs one frame of the main widget and draws it into the window. The main
+// widget shows the current values first, and the frame's edits are measured
+// against the values it holds then (design §7.2). While no window is open, the
+// frame has no events and draws nothing.
 _Frame _frame(this Instance, time Int) mut {
 	this._time = Float(time) / Float(1000000000);
 	this._main!show(this._request.values);

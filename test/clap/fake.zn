@@ -8,10 +8,10 @@ import clapinfo;
 /// The tests act as the user through the window's size: at a height of 1 the
 /// user turns the gain's knob to a hundredth of the width, at 2 the user takes
 /// hold of the knob, and at 3 the user lets go. At 4 the user plays a note, and
-/// at 5 the widget sets the gain to the DSP's reading. At 6 the user sets the shape, a
-/// number that is no parameter, to the width. A press below 150 sets the shape to
-/// its place, and any other press sets the gain to its
-/// place across the window, which the widget paints white up to the gain and blue
+/// at 5 the widget sets the gain to the DSP's reading. At 6 the user sets the
+/// shape, a number that is no parameter, to the width. A press below 150 sets
+/// the shape to its place, and any other press sets the gain to its place
+/// across the window, which the widget paints white up to the gain and blue
 /// beyond it.
 type Panel = struct {
 	_values Values;
@@ -187,8 +187,8 @@ Unit set(this Values, id Int, value Float) mut {
 List[U8] save(this Values) => (String(this.gain) + " " + String(this.mode)):bytes();
 
 /// Multiplies the input by the gain, and adds a number that each note call
-/// sets and the main widget's shape, so the samples show which calls came before them. A
-/// note that ends while key 3 sounds adds a quarter more.
+/// sets and the main widget's shape, so the samples show which calls came
+/// before them. A note that ends while key 3 sounds adds a quarter more.
 type Gain = #struct {
 	_values Values;
 	_keys List[Int];

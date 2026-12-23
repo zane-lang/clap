@@ -37,7 +37,7 @@ The main widget is an ordinary [tessera](https://github.com/zane-lang/tessera) w
 | Levels | `Meter`, `ReductionMeter`, `LoudnessMeter`, `Led`, `Marks` |
 | Signals | `Waveform`, `Scope`, `Spectrum`, `Spectrogram`, `Goniometer`, `Tuner` |
 
-Buttons, text fields, menus and layouts come from tessera's `gui`, and graphs of data and functions from its `plot`. The [design document](docs/design.md) describes how the widgets take a style (§3.6), how a display receives numbers from the audio thread (§8.4), and how a project saves settings that are no parameters, such as the points of a `Curve`, and the DSP receives them (§9.2).
+Buttons, text fields, menus and layouts come from tessera's `gui`, and graphs of data and functions from its `plot`. The [design document](docs/design.md) describes how the widgets take a style (§3.7), how a display receives numbers from the audio thread (§8.4), and how a project saves settings that are no parameters, such as the points of a `Curve`, and the DSP receives them (§9.2).
 
 ## Your first plugin
 

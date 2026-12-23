@@ -202,8 +202,8 @@ Unit savedState(this Session) mut {
 /// Whether the last block or flush sent these events.
 Bool _tells(this Session, events String) mut => String(this._host!_told()) == events;
 
-/// A frame in which the main widget's height is `height`, by which the tests act as the
-/// user.
+/// A frame in which the main widget's height is `height`, by which the tests
+/// act as the user.
 Unit _act(this Session, height Int) mut {
 	this._host!_frame(@primitives$I64(Int(1)), @primitives$I64(height));
 	return Unit();

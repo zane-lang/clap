@@ -1,5 +1,5 @@
-/* The GUI and timer extensions: the host embeds the main widget in a window of its
-   own and calls clap on a timer, and each call draws one frame. */
+/* The GUI and timer extensions: the host embeds the main widget in a window of
+   its own and calls clap on a timer, and each call draws one frame. */
 
 #if !defined(_WIN32)
 #  define _POSIX_C_SOURCE 200809L
@@ -74,7 +74,8 @@ static bool start_timer(zane_clap_plugin *state) {
 }
 
 /* A host that processes no audio receives the user's edits through a flush. An
-   edit marks the project as changed by itself, and the main widget's data does not. */
+   edit marks the project as changed by itself, and the main widget's data does
+   not. */
 static void tell(zane_clap_plugin *state, zane_clap_change change) {
   if (change.edited && state->host_params != NULL) state->host_params->request_flush(state->host);
   if (change.unsaved && state->host_state != NULL) state->host_state->mark_dirty(state->host);

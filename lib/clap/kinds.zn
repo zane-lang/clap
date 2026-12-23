@@ -71,8 +71,9 @@ kind DspKind = #Type;
 DspKind(rate Float, maxFrames Int);
 /// Sets the parameter `id` to `value`.
 Unit automate(this DspKind, id Int, value Float) mut;
-/// Takes the bytes that the main widget's `data` returned, after activation and whenever
-/// they change. The method runs on the audio thread, so it must not wait.
+/// Takes the bytes that the main widget's `data` returned, after activation and
+/// whenever they change. The method runs on the audio thread, so it must not
+/// wait.
 Unit receive(this DspKind, data List[U8]) mut;
 Unit noteOn(this DspKind, key Int, channel Int, velocity Float) mut;
 /// A `key` or a `channel` of -1 stands for every key or every channel, as it
@@ -85,8 +86,8 @@ Unit choke(this DspKind, key Int, channel Int) mut;
 List[F32] render(this DspKind, frames Int, input List[F32]) mut;
 /// The value the DSP uses for the parameter `id`.
 Float value(this DspKind, id Int);
-/// The numbers that the main widget's displays show, such as levels and samples. The
-/// plugin decides what each place of the list holds.
+/// The numbers that the main widget's displays show, such as levels and
+/// samples. The plugin decides what each place of the list holds.
 List[F32] readings(this DspKind);
 
 /// The kind of the type that holds a plugin's parameter values. The two
