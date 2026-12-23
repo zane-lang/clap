@@ -49,6 +49,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libx11-dev libxcursor-dev libxrandr-dev libxext-dev mesa-vulkan-drivers xvfb
       - run: xvfb-run --auto-servernum zane test
+      - name: Keep the images of failing golden checks
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: golden-actual
+          path: test/**/*.actual.png
+          if-no-files-found: ignore
       - run: zane build
       - name: Install clap-validator
         run: |
@@ -84,6 +91,13 @@ jobs:
       - name: Install the pinned compiler
         run: zane toolchain install "$(awk '$1 == "zane-version" { print $2 }' zane.coda)"
       - run: zane test
+      - name: Keep the images of failing golden checks
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: golden-actual-windows
+          path: test/**/*.actual.png
+          if-no-files-found: ignore
       - run: zane build
       - name: Install clap-validator
         run: |

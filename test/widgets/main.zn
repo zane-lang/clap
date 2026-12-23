@@ -44,6 +44,16 @@ Unit knobs(this Checks) mut {
 	outside widgets$Knob = widgets$Knob(Float(0.5));
 	outside!widgets$draw(size, clickFrame(gui$Point(60, 24), Bool(true)));
 	this!check(~outside:widgets$dragging(), "a press outside the knob starts nothing");
+	other gui$Input = gui$Input(gui$Point(24, 24), List([
+		gui$Event.press(gui$Click(gui$Point(24, 24), gui$MouseButton.right)),
+		gui$Event.wheel(gui$Point(0, 48))
+	]), Float(0), Float(0));
+	outside!widgets$draw(size, other);
+	this!check(~outside:widgets$dragging() and outside.value == Float(0.5), "the right button and the wheel leave the knob alone");
+
+	// The dial fits the shorter side, so a wide space shows it whole.
+	wide gui$Size(80, 32);
+	this!golden("knob-wide", shown(outside!widgets$draw(wide, idle()), wide));
 
 	this!check(widgets$Knob(Float(3)).value == Float(1) and widgets$Knob(Float(~1)).value == Float(0), "a knob starts within its range");
 	return Unit();
