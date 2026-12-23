@@ -7,7 +7,8 @@ import std.core$;
 /// §4.2).
 type Parameter = struct {
 	// The number that names the parameter in a host's saved automation, so it
-	// stays the same in every version of the plugin.
+	// stays the same in every version of the plugin. Each parameter has its own,
+	// from 0 to 4294967294, the numbers that CLAP takes.
 	id Int;
 	name String;
 	// The group a host shows the parameter under, such as `Filter`.

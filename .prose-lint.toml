@@ -1,0 +1,2 @@
+# The vendored CLAP headers keep their upstream comments.
+exclude = ["vendor"]

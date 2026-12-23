@@ -1,0 +1,77 @@
+package test;
+
+import std.core$;
+
+/// The fake host of `host.c`, which loads the fake plugin through the symbol
+/// `clap_entry`.
+type Host = #extern{ cType = "fake_host"; global = "fake_host_state"; }
+
+@primitives$Bool _open(this Host) mut foreign "host_open";
+@primitives$Unit _close(this Host) mut foreign "host_close";
+@primitives$I64 _pluginCount(this Host) mut foreign "host_plugin_count";
+@primitives$String _fact(this Host, field @primitives$I64) mut foreign "host_fact";
+@primitives$I64 _featureCount(this Host) mut foreign "host_feature_count";
+@primitives$String _feature(this Host, index @primitives$I64) mut foreign "host_feature";
+@primitives$Bool _create(this Host, id @primitives$String) mut foreign "host_create";
+@primitives$Unit _destroy(this Host) mut foreign "host_destroy";
+@primitives$I64 _portChannels(this Host, input @primitives$Bool) mut foreign "host_port_channels";
+@primitives$String _portType(this Host, input @primitives$Bool) mut foreign "host_port_type";
+@primitives$I64 _notePorts(this Host, input @primitives$Bool) mut foreign "host_note_ports";
+
+/// The checks that play the host: the calls to the host and the checks' tally
+/// change together.
+type Session = #struct {
+	_checks Checks;
+	_host &Host;
+}
+
+Session(console &@capabilities$Console, host &Host) => init{
+	_checks = Checks(console);
+	_host = host;
+}
+
+Unit check(this Session, ok Bool, what String) mut {
+	this._checks!check(ok, what);
+	return Unit();
+}
+
+Unit?@primitives$String finish(this Session) {
+	return this._checks:finish() ? message {
+		abort message;
+	}
+}
+
+/// Lists the plugin, as a host does that scans its plugins.
+Unit listing(this Session) mut {
+	this!check(Bool(this._host!_open()), "the host opens the plugin's file");
+	this!check(Bool(this._host!_open()), "the host opens the file again");
+	this._host!_close();
+	this!check(Int(this._host!_pluginCount()) == 1, "the file holds one plugin");
+	this!check(this!_fact(0) == "org.example.fake", "the host reads the id");
+	this!check(this!_fact(1) == "Fäke", "the host reads a name with a letter outside ASCII");
+	this!check(this!_fact(2) == "Example", "the host reads the vendor");
+	this!check(this!_fact(3) == "https://example.org", "the host reads the URL");
+	this!check(this!_fact(4) == "1.2.3", "the host reads the version");
+	this!check(this!_fact(5) == "A plugin for tests", "the host reads the description");
+	this!check(Int(this._host!_featureCount()) == 2, "the list of features ends after the last one");
+	this!check(String(this._host!_feature(@primitives$I64(0))) == "audio-effect" and String(this._host!_feature(@primitives$I64(1))) == "stereo", "the host reads the features in order");
+	this._host!_close();
+	return Unit();
+}
+
+String _fact(this Session, field Int) mut => String(this._host!_fact(@primitives$I64(field)));
+
+/// Creates an instance and reads its ports.
+Unit instance(this Session) mut {
+	input @primitives$Bool = @primitives$Bool(Bool(true));
+	output @primitives$Bool = @primitives$Bool(Bool(false));
+	this!check(Bool(this._host!_open()), "the host opens the file after it closed it");
+	this!check(~Bool(this._host!_create(@primitives$String("org.example.other"))), "the factory makes no plugin of another id");
+	this!check(Bool(this._host!_create(@primitives$String("org.example.fake"))), "the factory makes the plugin");
+	this!check(Int(this._host!_portChannels(input)) == 2 and Int(this._host!_portChannels(output)) == 2, "each audio port has the app type's channels");
+	this!check(String(this._host!_portType(input)) == "stereo", "a port of two channels is stereo");
+	this!check(Int(this._host!_notePorts(input)) == 1 and Int(this._host!_notePorts(output)) == 0, "the plugin takes notes and sends none");
+	this._host!_destroy();
+	this._host!_close();
+	return Unit();
+}

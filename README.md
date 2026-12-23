@@ -16,10 +16,10 @@ The repository holds two library packages:
 
 | Package | Contents |
 | --- | --- |
-| `clap` | The parameterized package `clap[App AppKind]`: `AppKind`, `DspKind` and `ParamsKind`, which the plugin's types satisfy, and `Descriptor`, which reads the facts that the app type declares |
+| `clap` | The parameterized package `clap[App AppKind]`: `AppKind`, `DspKind` and `ParamsKind`, which the plugin's types satisfy, `Descriptor`, which reads the facts that the app type declares, and the C code that implements CLAP |
 | `clapinfo` | `clapinfo$Parameter`, the facts of one parameter, which the plugin's package lists and `clap` reads |
 
-[`docs/design.md`](docs/design.md) records the design, the decisions behind it and the order of implementation. The repository builds step 1 of the design's §11: the types in the table. A project cannot build a plugin with it yet.
+[`docs/design.md`](docs/design.md) records the design, the decisions behind it and the order of implementation. The repository builds steps 1 and 2 of the design's §11. A host lists a plugin built with it, creates instances and reads their ports. The plugin processes no audio yet, so no host can activate it.
 
 The app is the same type that [tessera](https://github.com/zane-lang/tessera)'s desktop runner opens in a window. Its `frame` method returns a `gui$Drawn`, and the design has clap draw that list in the host's window, so one app runs both as a desktop program and as a plugin.
 
@@ -32,8 +32,8 @@ zane toolchain install "$(awk '$1 == "zane-version" { print $2 }' zane.coda)"
 zane test
 ```
 
-The test package `test/clap` declares a fake plugin and checks what `clap` reads from its types.
+The test package `test/clap` declares a fake plugin, checks what `clap` reads from its types, and holds a small host in C that loads the plugin through `clap_entry`.
 
 ## License
 
-clap is under the [MIT No Attribution](LICENSE) license, so a program may include it without a notice.
+clap is under the [MIT No Attribution](LICENSE) license, so a program may include it without a notice. The CLAP headers in [`lib/clap/vendor/clap`](lib/clap/vendor/clap) keep their own [MIT license](lib/clap/vendor/clap/LICENSE).

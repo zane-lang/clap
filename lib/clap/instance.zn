@@ -1,0 +1,19 @@
+package clap[App AppKind];
+
+import std.core$;
+
+/// The part of a plugin instance that the host's main thread calls into
+/// (design §5).
+type Instance = #struct {
+	_app App;
+}
+
+Instance() => init{ _app = App(); }
+
+createInstance ^Instance() {
+	return Instance();
+} export "zane_clap_create";
+
+destroyInstance @primitives$Unit(instance ^Instance) {
+	return @primitives$Unit();
+} export "zane_clap_destroy";

@@ -1,6 +1,6 @@
 # clap design
 
-This document records the design of the `clap` and `clapinfo` packages, the decisions behind it and the order of implementation. The repository implements step 1 of §11.
+This document records the design of the `clap` and `clapinfo` packages, the decisions behind it and the order of implementation. The repository implements steps 1 and 2 of §11.
 
 ## 1. Goals and scope
 
@@ -221,7 +221,7 @@ Params.list List([
 ]);
 ```
 
-`clap` copies each entry into the parameter info it hands the host. The IDs are stable across plugin versions, because hosts save automation by ID.
+`clap` copies each entry into the parameter info it hands the host. The IDs are stable across plugin versions, because hosts save automation by ID. Each parameter has its own ID, from 0 to 4294967294, because CLAP holds an ID in 32 bits and reserves the largest number.
 
 ## 5. Objects and threads
 
@@ -279,7 +279,7 @@ clap's C code implements CLAP's `clap_entry`, plugin factory, plugin functions a
 | `zane_clap_show` | `this Instance mut`, `audio Audio` | main | the timer, before a frame while active |
 | `zane_clap_frame` | `this Instance mut`, the frame's time in nanoseconds | main | the timer (§8.2) |
 
-A `Factory` is a C-held object that holds the descriptor and the parameter list that `clap` assembles (§4), and their C-compatible copies. An exported lambda returns a value with lists only when its subject is `this T mut` ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §8.2), so the factory is what lets clap hand C the plugin's strings: `zane_clap_factory_info` returns them as byte lists that stay valid while the factory lives, and C copies them into the `clap_plugin_descriptor` and the parameter infos it keeps.
+A `Factory` is a C-held object that holds the descriptor and the parameter list that `clap` assembles (§4), and their C-compatible copies. An exported lambda returns a value with lists only when its subject is `this T mut` ([`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §8.2), so the factory is what lets clap hand C the plugin's strings: `zane_clap_factory_info` returns them as byte lists that stay valid while the factory lives, and C copies them into the `clap_plugin_descriptor` and the parameter infos it keeps. A host may call `clap_entry.init` several times, so C counts the calls and destroys the factory when the last `deinit` has matched them.
 
 The parent window crosses as an `I64` holding the native handle (`HWND`, `NSView *` or an X11 window ID). The saved bytes, the block's samples and its events cross as lists of C-compatible elements, as `zane_span` views ([`ffi.md`](https://github.com/zane-lang/spec/blob/main/spec/ffi.md) §3.3, §3.4). clap's C code converts the host's event list into a list of C-compatible event structs before the call, and copies the returned samples and output events into the host's buffers after it.
 
@@ -375,4 +375,4 @@ clap relies on these language features:
 | Lists of C-compatible structs crossing as `zane_span` | Blocks, events, saved bytes and descriptor strings | [`ffi.md`](https://github.com/zane-lang/spec/blob/main/spec/ffi.md) §3.3, §3.4 |
 | Test packages with `export` lines | The fake host | [`packages.md`](https://github.com/zane-lang/spec/blob/main/spec/packages.md) §7.2 |
 
-The compiler implements all of them as of v0.66.
+The compiler implements all of them as of v0.67.
