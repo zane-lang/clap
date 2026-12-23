@@ -556,6 +556,27 @@ Unit scopes(this Checks) mut {
 	silent widgets$Waveform[widgets$AudioStyle] = widgets$Waveform(List(F32));
 	silent!widgets$setSamples(List([F32(0.0)]));
 	this!check(~(shown(empty!widgets$draw(wide, idle()), wide):gui$png() == shown(silent!widgets$draw(wide, idle()), wide):gui$png()), "a sound without samples has no line");
+	// 100 samples across 198 columns, whose first half is NaN in one sound and 0 in
+	// the other.
+	broken List[F32] = List(F32);
+	quiet List[F32] = List(F32);
+	loop(100) {
+		(i);
+		hole F32 = F32(0.5);
+		silence F32 = F32(0.5);
+		if(i < 61) {
+			hole = F32(0.0);
+			silence = F32(0.0);
+		}
+		if(i < 51) {
+			hole = F32(0.0) / F32(0.0);
+		}
+		broken!push(hole);
+		quiet!push(silence);
+	}
+	holed widgets$Waveform[widgets$AudioStyle] = widgets$Waveform(broken);
+	whole widgets$Waveform[widgets$AudioStyle] = widgets$Waveform(quiet);
+	this!check(shown(holed!widgets$draw(wide, idle()), wide):gui$png() == shown(whole!widgets$draw(wide, idle()), wide):gui$png(), "samples that are not finite draw as silence, and the others keep their places");
 	this!check(near(wave.start, Float(0.1)) and near(wave.end, Float(0.5)) and wave.changed, "a drag chooses a part of the sound");
 	d gui$Drawn = put(gui$Drawn(), 0, 0, wide, wave!widgets$draw(wide, clickFrame(gui$Point(100, 30), Bool(false))));
 	scope widgets$Scope[widgets$AudioStyle] = widgets$Scope();

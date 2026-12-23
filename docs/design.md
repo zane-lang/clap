@@ -191,7 +191,7 @@ text String = cutoff:widgets$text(cutoff:widgets$value(Float(0.5)));   // "632 H
 
 Each widget takes its look from a style, as tessera's widgets do ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §5.7). `KnobStyle`, `DisplayStyle`, `MeterStyle`, `KeyStyle`, `RollStyle` and `ParamStyle` are kinds that list the colours and boxes that the widgets read. `AudioStyle` satisfies all of them and the kinds of tessera's own widgets, and it is the default: `widgets$Knob(0.5)` is a `widgets$Knob[widgets$AudioStyle]`. A plugin with a look of its own declares a style type and passes a value of it as the last argument.
 
-`AudioStyle` also satisfies `plot$PlotStyle`, so a plot can look like the displays beside it. The graph of a waveshaper, whose list `heights` holds its output for inputs from -1 to 1:
+`AudioStyle` also satisfies `plot$PlotStyle`, so a plot can look like the displays beside it. This example draws the graph of a waveshaper, whose list `heights` holds its output for inputs from -1 to 1. It needs the import `tessera.plot`:
 
 ```zane
 line plot$Series = plot$Series.samples(heights, ~Float(1), Float(1)):plot$filledTo(Float(0));

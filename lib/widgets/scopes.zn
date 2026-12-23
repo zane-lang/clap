@@ -108,11 +108,17 @@ Unit _measure(this Waveform[S DisplayStyle], columns Int) mut {
 	this._known = view;
 	lows List[Float] = List(Float);
 	highs List[Float] = List(Float);
-	in(plot$extremes(this._samples, this.from, this.to, columns)) {
-		(part);
-		guard(part:plot$isEmpty());
-		lows!push(part.from);
-		highs!push(part.to);
+	if(0 < this._samples:size()) {
+		in(plot$extremes(this._samples, this.from, this.to, columns)) {
+			(part);
+			column plot$Range = part;
+			// A column whose samples are all infinite or NaN draws as silence.
+			if(part:plot$isEmpty()) {
+				column = plot$Range(Float(0), Float(0));
+			}
+			lows!push(column.from);
+			highs!push(column.to);
+		}
 	}
 	this._lows = lows;
 	this._highs = highs;
