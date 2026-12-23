@@ -24,6 +24,51 @@ The repository holds three library packages:
 
 The app is the same type that [tessera](https://github.com/zane-lang/tessera)'s desktop runner opens in a window. Its `frame` method returns a `gui$Drawn`, and clap draws that list in the host's window, so one app runs both as a desktop program and as a plugin.
 
+## Your first plugin
+
+clap needs compiler v0.68 or later. `zane init` creates the project. clap's functions take types from std and tessera, so your project pins the same versions of both as [`zane.coda`](zane.coda) does here. No release of the three publishes prebuilt objects, so `zane` compiles them from source. Pin std and tessera before you add clap, because `zane add` refuses clap without them:
+
+```sh
+zane init gain --yes
+cd gain
+zane update std v0.22
+zane add https://github.com/zane-lang/tessera v0.2 --from-source
+zane add https://github.com/zane-lang/clap v0.2 --from-source
+```
+
+Then replace `bin/gain/main.zn` with the three files of this repository's example, [`bin/gain`](bin/gain). The example imports clap's packages from its own repository. Your project reaches them through the key `clap`, so change these lines:
+
+| File | In this repository | In your project |
+| --- | --- | --- |
+| `plugin.zn` | `export clap[Gain];` | `export clap.clap[Gain];` |
+| `plugin.zn` and `params.zn` | `import clapinfo;` | `import clap.clapinfo;` |
+| `plugin.zn` | `import widgets;` | `import clap.widgets;` |
+
+Give the plugin its own `Gain.id`, which must differ from the id of every other plugin. On Linux, install the X11 development files, which the plugin links:
+
+```sh
+sudo apt-get install libx11-dev libxcursor-dev libxrandr-dev libxext-dev
+```
+
+`zane build` puts the plugin into `out/host/gain.so`, or `gain.dylib` on macOS and `gain.dll` on Windows. A host looks for files that end in `.clap`, so install it under such a name. On Linux:
+
+```sh
+zane build
+mkdir -p ~/.clap
+cp out/host/gain.so ~/.clap/gain.clap
+```
+
+On Windows, in PowerShell:
+
+```powershell
+zane build
+$dir = "$env:LOCALAPPDATA\Programs\Common\CLAP"
+New-Item -ItemType Directory -Force $dir
+Copy-Item out\host\gain.dll "$dir\gain.clap"
+```
+
+On macOS, a CLAP plugin is a bundle, a directory that ends in `.clap`, and `zane` does not create one.
+
 ## Building and testing
 
 clap builds with the [`zane`](https://github.com/zane-lang/zane) command; [`.github/workflows/test.yml`](.github/workflows/test.yml) shows how CI installs it. The `zane-version` row of `zane.coda` pins the compiler, and `zane` fetches the standard library and tessera from source. On Linux, a plugin needs the X11 development files. The tests also need a Vulkan driver and an X11 display. On a machine without a display, `xvfb-run` starts one. On Debian and Ubuntu:
@@ -38,15 +83,7 @@ The test package `test/clap` declares a fake plugin, checks what `clap` reads fr
 
 The test package `test/widgets` draws each widget with tessera's CPU renderer and compares the image with a PNG file in `test/widgets/golden/`. A check fails when a channel of any pixel differs by more than 2, and then writes the image it drew as `NAME.actual.png` beside the golden image. When the golden image is missing, the check writes it from the run and fails, so a person looks at every new image before it becomes the reference.
 
-[`bin/gain`](bin/gain) is an example plugin with one knob. `zane build` puts it into `out/host/gain.so`, or `gain.dylib` on macOS and `gain.dll` on Windows. A host looks for files that end in `.clap`, so install it under such a name:
-
-```sh
-zane build gain
-mkdir -p ~/.clap
-cp out/host/gain.so ~/.clap/gain.clap
-```
-
-CI runs [clap-validator](https://github.com/free-audio/clap-validator) on it.
+[`bin/gain`](bin/gain) is an example plugin with one knob, and `zane build gain` builds it. CI runs [clap-validator](https://github.com/free-audio/clap-validator) on it.
 
 ## License
 
