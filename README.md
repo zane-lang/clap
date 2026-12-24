@@ -95,6 +95,10 @@ The test package `test/signal` checks the measurements of `signal`. The test pac
 
 [`templates/gain`](templates/gain) is an example plugin with a knob and a meter, and the template that `zane new` copies. It is a project of its own whose manifest names this checkout as `../..`, so `zane build` in that directory builds it with clap's current code. CI runs [clap-validator](https://github.com/free-audio/clap-validator) on it. When a change here moves `std`, `tessera` or the compiler to another version, change the template's `zane.coda` and `zane-lock.coda` too, because clap and the template must use the same versions.
 
+## Releasing
+
+Open **Actions → Release minor → Run workflow** and choose `main`. The workflow works out the next tag, such as `v0.8` after `v0.7`, tests clap on Linux, macOS and Windows, and packs its objects. It then adds a commit with their checksums, in `zane-artifacts.coda`, to `main`, and publishes the release with that commit tagged. **Release major** does the same for the next major, once you type its tag, such as `v1.0`, to confirm. Do not make a tag by hand: it has no prebuilt objects, and nothing checks its version. [`project-releases.md`](https://github.com/zane-lang/zane/blob/main/docs/project-releases.md) describes each step and the recovery from a failed run.
+
 ## License
 
 clap is under the [MIT No Attribution](LICENSE) license, so a program may include it without a notice. The CLAP headers in [`lib/clap/vendor/clap`](lib/clap/vendor/clap) keep their own [MIT license](lib/clap/vendor/clap/LICENSE).
