@@ -77,7 +77,9 @@ New-Item -ItemType Directory -Force $dir
 Copy-Item out\host\gain.dll "$dir\gain.clap"
 ```
 
-On macOS, a CLAP plugin is a bundle, a directory that ends in `.clap`, and `zane` does not create one.
+On macOS, a CLAP plugin is a bundle, a directory that ends in `.clap`, and `zane` does not create one. The project's release workflow does.
+
+The project has two GitHub Actions workflows, **Release minor** and **Release major**, which build the plugin for Linux, macOS and Windows and publish it as a GitHub release. [`package-clap.sh`](templates/gain/.github/package-clap.sh) gives each plugin its `.clap` name and makes the bundle for macOS. The bundle has no developer's signature, so macOS warns about a downloaded plugin. The workflows take the release's version from its tag and do not change `Gain.version`, which hosts show, so set that yourself before a release.
 
 ## Building and testing
 
@@ -89,7 +91,7 @@ zane toolchain install "$(awk '$1 == "zane-version" { print $2 }' zane.coda)"
 xvfb-run zane test
 ```
 
-The test package `test/clap` declares a fake plugin, checks what `clap` reads from its types, and holds a small host in C that loads the plugin through `clap_entry` and opens its window. The tests run on Linux and Windows.
+The test package `test/clap` declares a fake plugin, checks what `clap` reads from its types, and holds a small host in C that loads the plugin through `clap_entry` and opens its window. The tests run on Linux and Windows, and those of `signal` and `widgets` on macOS too.
 
 The test package `test/signal` checks the measurements of `signal`. The test package `test/widgets` draws each widget with tessera's CPU renderer and compares the image with a PNG file in `test/widgets/golden/`. A check fails when a channel of any pixel differs by more than 2, and then writes the image it drew as `NAME.actual.png` beside the golden image. When the golden image is missing, the check writes it from the run and fails, so a person looks at every new image before it becomes the reference.
 
