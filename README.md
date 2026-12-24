@@ -50,7 +50,7 @@ cd gain
 
 If `zane` does not know the command `new`, `zane self update` installs a version that has it. If the compiler is not installed, `zane new` prints the command that installs it.
 
-The project pins clap, and the versions of std and tessera that clap works with. No release of the three publishes prebuilt objects, so `zane` compiles them from source. `zane new` names the template's package `gain`, which is in `bin/gain/`, after the new directory, or after `--name`.
+The project pins clap, and the versions of std and tessera that clap works with. It names std and tessera as `source`, so `zane` compiles them from source. `zane new` names the template's package `gain`, which is in `bin/gain/`, after the new directory, or after `--name`.
 
 The template's `plugin.zn` holds the plugin type `Gain`, `panel.zn` the main widget `Panel`, `dsp.zn` the DSP and `params.zn` the parameter.
 
@@ -97,7 +97,7 @@ The test package `test/signal` checks the measurements of `signal`. The test pac
 
 ## Releasing
 
-Open **Actions → Release minor → Run workflow** and choose `main`. The workflow works out the next tag, such as `v0.8` after `v0.7`, tests clap on Linux, macOS and Windows, and packs its objects. It then adds a commit with their checksums, in `zane-artifacts.coda`, to `main`, and publishes the release with that commit tagged. **Release major** does the same for the next major, once you type its tag, such as `v1.0`, to confirm. Do not make a tag by hand: it has no prebuilt objects, and nothing checks its version. [`project-releases.md`](https://github.com/zane-lang/zane/blob/main/docs/project-releases.md) describes each step and the recovery from a failed run.
+Open **Actions → Release minor → Run workflow** and choose `main`. The workflow works out the next tag, such as `v0.8` after `v0.7`, tests clap on Linux and Windows, and the packages `signal` and `widgets` on macOS too, and packs its objects. It then adds a commit with their checksums, in `zane-artifacts.coda`, to `main`, and publishes the release with that commit tagged. **Release major** does the same for the next major, once you type its tag, such as `v1.0`, to confirm. Do not make a tag by hand: it has no prebuilt objects, and nothing checks its version. [`project-releases.md`](https://github.com/zane-lang/zane/blob/main/docs/project-releases.md) describes each step and the recovery from a failed run.
 
 ## License
 
