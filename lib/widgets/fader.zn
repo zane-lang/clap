@@ -27,34 +27,34 @@ Bool dragging(this Fader[S KnobStyle]) => this._turn.drag.dragging;
 
 /// The space above the highest position of a fader's cap and below its lowest
 /// one. `Marks` leaves the same space.
-faderMargin Px(Float(10));
+faderMargin Px(10);
 
 Drawn draw(this Fader[S KnobStyle], size Size, input Input) mut {
 	r Rect = Rect(0, 0, size);
 	before Float = this.value;
 	focused Bool = this.focused and ~input:pressed();
 	this.focused = focused;
-	along Px = _larger(Px(Float(1)), size.height - faderMargin * Float(2));
-	next Float = this._turn!follow(before, this.initial, this.step, along, Bool(true), r, input, focused);
+	along Px = _larger(1, size.height - faderMargin * 2.0);
+	next Float = this._turn!follow(before, this.initial, this.step, along, true, r, input, focused);
 	this.value = next;
 	this.changed = ~(next == before);
 	state State{ hovered = input:over(r); held = this._turn.drag.dragging; focused; }
-	middle Px = size.width / Float(2);
-	y Px = faderMargin + along * (Float(1) - next);
+	middle Px = size.width / 2.0;
+	y Px = faderMargin + along * (1.0 - next);
 	d Drawn();
 	d!scrolls(r);
 	d!cursor(r, Cursor.upDown);
-	d!rect(Rect(middle - Px(Float(2)), faderMargin, 4, along), Radii(2), this.style:track(state));
-	d!rect(Rect(middle - Px(Float(2)), y, 4, size.height - faderMargin - y), Radii(2), this.style:fill(state));
-	cap Rect = Rect(2, y - Px(Float(8)), size.width - Px(Float(4)), 16);
-	d!shadow(Rect(cap.x, cap.y + Px(Float(2)), cap:size()), Radii(3), 4, Color(Float(0), Float(0), Float(0), Float(0.4)));
+	d!rect(Rect(middle - 2, faderMargin, 4, along), Radii(2), this.style:track(state));
+	d!rect(Rect(middle - 2, y, 4, size.height - faderMargin - y), Radii(2), this.style:fill(state));
+	cap Rect = Rect(2, y - 8, size.width - 4, 16);
+	d!shadow(Rect(cap.x, cap.y + 2, cap:size()), Radii(3), 4, Color(0.0, 0.0, 0.0, 0.4));
 	d!rect(cap, Radii(3), this.style:face(state));
 	edge Color = this.style:track(state);
 	if(focused or state.held) {
 		edge = this.style:fill(state);
 	}
 	d!border(cap, Radii(3), 1, edge);
-	d!rect(Rect(cap.x + Px(Float(3)), y - Px(Float(1)), cap.width - Px(Float(6)), 2), this.style:mark(state));
+	d!rect(Rect(cap.x + 3, y - 1, cap.width - 6, 2), this.style:mark(state));
 	return d;
 }
 
@@ -81,7 +81,7 @@ Drawn draw(this PitchWheel[S KnobStyle], size Size, input Input) mut {
 	// A drag on the wheel follows it alone, so the pitch never stays bent.
 	still Input = input;
 	still.events = _withoutWheel(input.events);
-	next Float = this._turn!follow((before + 1.0) / 2.0, Float(0.5), Float(0), _wheelLength(size), Bool(true), r, still, Bool(false)) * 2.0 - 1.0;
+	next Float = this._turn!follow((before + 1.0) / 2.0, 0.5, 0.0, _wheelLength(size), true, r, still, false) * 2.0 - 1.0;
 	if(~this._turn.drag.dragging) {
 		next = Float(0);
 	}
@@ -123,7 +123,7 @@ Bool dragging(this ModWheel[S KnobStyle]) => this._turn.drag.dragging;
 Drawn draw(this ModWheel[S KnobStyle], size Size, input Input) mut {
 	r Rect = Rect(0, 0, size);
 	before Float = this.value;
-	next Float = this._turn!follow(before, Float(0), Float(0), _wheelLength(size), Bool(true), r, input, Bool(false));
+	next Float = this._turn!follow(before, 0.0, 0.0, _wheelLength(size), true, r, input, false);
 	this.value = next;
 	this.changed = ~(next == before);
 	d Drawn = _wheel(this.style, size, next, State{ hovered = input:over(r); held = this._turn.drag.dragging; });
@@ -132,7 +132,7 @@ Drawn draw(this ModWheel[S KnobStyle], size Size, input Input) mut {
 }
 
 // The distance between the ends of the way that a wheel's dent goes.
-Px _wheelLength(size Size) => _larger(Px(Float(1)), size.height - Px(Float(22)));
+Px _wheelLength(size Size) => _larger(1, size.height - 22);
 
 // Draws a wheel whose dent is at `at`, from 0 at the bottom to 1. The ribs move
 // with the dent and lie closer together near the ends, as on a cylinder.
@@ -143,16 +143,16 @@ Drawn _wheel(style S KnobStyle, size Size, at Float, state State) {
 	d!rect(r, Radii(5), style:track(state));
 	body Rect = r:inset(3);
 	d!rect(body, Radii(4), style:face(state));
-	half Px = body.height / Float(2);
-	middle Px = size.height / Float(2);
+	half Px = body.height / 2.0;
+	middle Px = size.height / 2.0;
 	loop(24) {
 		(i);
 		angle Float = (Float(i) / 24.0 + (0.5 - at) / 3.0) * _pi() * 2.0;
-		guard(~(Float(0.05) < math$cos(angle)));
+		guard(~(0.05 < math$cos(angle)));
 		y Px = middle + half * math$sin(angle);
-		d!rect(Rect(body.x + Px(Float(2)), y, body.width - Px(Float(4)), 1), style:mark(state):fade(math$cos(angle) * 0.25));
+		d!rect(Rect(body.x + 2, y, body.width - 4, 1), style:mark(state):fade(math$cos(angle) * 0.25));
 	}
-	y Px = Px(Float(11)) + _wheelLength(size) * (Float(1) - at);
-	d!rect(Rect(body.x + Px(Float(2)), y - Px(Float(4)), body.width - Px(Float(4)), 8), Radii(3), style:fill(state));
+	y Px = 11 + _wheelLength(size) * (1.0 - at);
+	d!rect(Rect(body.x + 2, y - 4, body.width - 4, 8), Radii(3), style:fill(state));
 	return d;
 }

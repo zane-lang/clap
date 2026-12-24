@@ -37,7 +37,7 @@ Fake.vendor String("Example");
 Fake.url String("https://example.org");
 Fake.version String("1.2.3");
 Fake.description String("A plugin for tests");
-Fake.features List([String("audio-effect"), String("stereo")]);
+Fake.features List(["audio-effect", "stereo"], String);
 Fake.inputs Int(2);
 Fake.outputs Int(2);
 Fake.notes Bool(true);
@@ -49,26 +49,26 @@ Fake.resizable Bool(true);
 gui$Size size(this Panel, c gui$Constraints) => c:gui$fill();
 
 gui$Drawn draw(this Panel, size gui$Size, input gui$Input) mut {
-	if(size.height.value == Float(1)) {
+	if(size.height.value == 1.0) {
 		this._values.gain = size.width.value / 100.0;
 	}
-	if(size.height.value == Float(2)) {
+	if(size.height.value == 2.0) {
 		this._held = Bool(true);
 	}
-	if(size.height.value == Float(3)) {
+	if(size.height.value == 3.0) {
 		this._held = Bool(false);
 	}
 	this._playing = List(clapinfo$Note);
-	if(size.height.value == Float(4)) {
-		this._playing!push(clapinfo$Note(2, 1, Float(0.5)));
+	if(size.height.value == 4.0) {
+		this._playing!push(clapinfo$Note(2, 1, 0.5));
 	}
-	if(size.height.value == Float(7)) {
-		this._playing!push(clapinfo$Note(3, 1, Float(0.5)));
+	if(size.height.value == 7.0) {
+		this._playing!push(clapinfo$Note(3, 1, 0.5));
 	}
-	if(size.height.value == Float(5)) {
+	if(size.height.value == 5.0) {
 		this._values.gain = this._reading;
 	}
-	if(size.height.value == Float(6)) {
+	if(size.height.value == 6.0) {
 		this._shape = size.width.value;
 	}
 	in(input.events) {
@@ -76,14 +76,14 @@ gui$Drawn draw(this Panel, size gui$Size, input gui$Input) mut {
 		this!_follow(event, size);
 	}
 	drawn gui$Drawn();
-	drawn!gui$rect(gui$Rect(gui$Px(Float(0)), gui$Px(Float(0)), size), gui$Paint(gui$Color.rgb(0, 0, 255)));
-	drawn!gui$rect(gui$Rect(gui$Px(Float(0)), gui$Px(Float(0)), gui$Px(size.width.value * this._values.gain), size.height), gui$Paint(gui$Color.rgb(255, 255, 255)));
+	drawn!gui$rect(gui$Rect(0, 0, size), gui$Paint(gui$Color.rgb(0, 0, 255)));
+	drawn!gui$rect(gui$Rect(0, 0, gui$Px(size.width.value * this._values.gain), size.height), gui$Paint(gui$Color.rgb(255, 255, 255)));
 	return drawn;
 }
 
 Unit _follow(this Panel, event gui$Event, size gui$Size) mut => match (event) {
 	click press {
-		if(Float(150) < click.at.y.value) {
+		if(150.0 < click.at.y.value) {
 			this._shape = click.at.x.value;
 			return Unit();
 		}
@@ -102,12 +102,12 @@ Values params(this Panel) => this._values;
 
 List[Int] held(this Panel) {
 	if(this._held) {
-		return List([Int(7)]);
+		return List([7], Int);
 	}
 	return List(Int);
 }
 
-List[U8] data(this Panel) => clapinfo$bytesOf(List([this._shape]));
+List[U8] data(this Panel) => clapinfo$bytesOf([this._shape]);
 
 /// Reads the shape that `data` wrote, or takes 0.
 Unit restore(this Panel, data List[U8]) mut {
@@ -136,7 +136,7 @@ Unit show(this Panel, shown Values) mut {
 		return Unit();
 	}
 	this._values = shown;
-	this._values.gain = Float(Int.truncate(shown.gain * Float(4) + 0.5)) / Float(4);
+	this._values.gain = Float(Int.truncate(shown.gain * 4.0 + 0.5)) / 4.0;
 	return Unit();
 }
 
@@ -224,7 +224,7 @@ Unit noteOff(this Gain, key Int, channel Int, velocity Float) mut {
 		}
 	}
 	this._keys = sounding;
-	if(sounding:contains(Int(3))) {
+	if(sounding:contains(3)) {
 		this._note = this._note + 0.25;
 	}
 	return Unit();
@@ -243,7 +243,7 @@ List[F32] render(this Gain, frames Int, input List[F32]) mut {
 		out!push(F32.round(Float(sample) * this._values.gain + this._note + this._shape));
 	}
 	// In mode 4 the DSP returns one sample, too few for any longer part.
-	if(this._values.mode == Float(4)) {
+	if(this._values.mode == 4.0) {
 		return out:slice(1, 1);
 	}
 	return out;

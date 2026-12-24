@@ -38,25 +38,25 @@ Drawn draw(this Knob[S KnobStyle], size Size, input Input) mut {
 	before Float = this.value;
 	focused Bool = this.focused and ~input:pressed();
 	this.focused = focused;
-	next Float = this._turn!follow(before, this.initial, this.step, Px(Float(200)), Bool(true), r, input, focused);
+	next Float = this._turn!follow(before, this.initial, this.step, 200, true, r, input, focused);
 	this.value = next;
 	this.changed = ~(next == before);
 	state State{ hovered = input:over(r); held = this._turn.drag.dragging; focused; }
-	dial _Dial(size, Float(3));
-	from Float = Float(0);
+	dial _Dial(size, 3.0);
+	from Float(0);
 	if(this.bipolar) {
 		from = Float(0.5);
 	}
 	d Drawn();
 	d!scrolls(r);
 	d!cursor(r, Cursor.upDown);
-	d!circle(dial.center, dial.radius * Float(0.72), this.style:face(state));
+	d!circle(dial.center, dial.radius * 0.72, this.style:face(state));
 	if(focused) {
-		d!arc(dial.center, dial.radius * Float(0.72), Float(0), Float(6.2831853), 1.5, this.style:fill(state));
+		d!arc(dial.center, dial.radius * 0.72, 0.0, 6.2831853, 1.5, this.style:fill(state));
 	}
-	d!_ring(dial, Float(0), Float(1), Px(Float(4)), this.style:track(state));
-	d!_ring(dial, from, next, Px(Float(4)), this.style:fill(state));
-	d!line(dial:at(next, Float(0.3)), dial:at(next, Float(0.6)), 3, this.style:mark(state));
+	d!_ring(dial, 0.0, 1.0, 4, this.style:track(state));
+	d!_ring(dial, from, next, 4, this.style:fill(state));
+	d!line(dial:at(next, 0.3), dial:at(next, 0.6), 3, this.style:mark(state));
 	return d;
 }
 
@@ -69,8 +69,8 @@ type _Dial = struct {
 
 // The largest dial in `size` with `margin` logical pixels around it.
 _Dial(size Size, margin Float) => init{
-	center = Point(size.width / Float(2), size.height / Float(2));
-	radius = _larger(Px(Float(0)), _smaller(size.width, size.height) / Float(2) - Px(margin));
+	center = Point(size.width / 2.0, size.height / 2.0);
+	radius = _larger(0, _smaller(size.width, size.height) / 2.0 - Px(margin));
 }
 
 Float angle(this _Dial, value Float) => _pi() * (value * 1.5 + 0.75);
@@ -100,7 +100,7 @@ type StripKnob = struct {
 }
 
 /// The GPU takes images of at most 8192 pixels a side, which limits the frames.
-StripKnob(value Float, image Image, frames Int) => init{ value = _clamp(value); initial = _clamp(value); step = Float(0); image; frames = math$max(frames, Int(1)); changed = Bool(false); focused = Bool(false); _turn = _Turn(); }
+StripKnob(value Float, image Image, frames Int) => init{ value = _clamp(value); initial = _clamp(value); step = Float(0); image; frames = math$max(frames, 1); changed = Bool(false); focused = Bool(false); _turn = _Turn(); }
 
 /// The size of one frame, where the constraints allow it.
 Size size(this StripKnob, c Constraints) => c:fit(Size(this.image.width, this.image.height / Float(this.frames)));
@@ -112,13 +112,13 @@ Drawn draw(this StripKnob, size Size, input Input) mut {
 	before Float = this.value;
 	focused Bool = this.focused and ~input:pressed();
 	this.focused = focused;
-	next Float = this._turn!follow(before, this.initial, this.step, Px(Float(200)), Bool(true), r, input, focused);
+	next Float = this._turn!follow(before, this.initial, this.step, 200, true, r, input, focused);
 	this.value = next;
 	this.changed = ~(next == before);
 	frame Float = math$floor(next * Float(this.frames - 1) + 0.5);
 	// The whole image moves, and the edge of the drawing cuts it to one frame.
 	strip Drawn();
-	strip!image(this.image, Rect(Px(Float(0)), ~(size.height * frame), size.width, size.height * Float(this.frames)));
+	strip!image(this.image, Rect(0, ~(size.height * frame), size.width, size.height * Float(this.frames)));
 	d Drawn();
 	d!scrolls(r);
 	d!cursor(r, Cursor.upDown);
@@ -155,19 +155,19 @@ Bool dragging(this ModRange[S KnobStyle]) => this._turn.drag.dragging;
 
 Drawn draw(this ModRange[S KnobStyle], size Size, input Input) mut {
 	r Rect = Rect(0, 0, size);
-	dial _Dial(size, Float(2));
+	dial _Dial(size, 2.0);
 	own Input = input;
 	if(this.ring) {
 		own = _onRing(input, dial);
 	}
 	before Float = this.amount;
-	along Px = Px(Float(400));
+	along Px(400);
 	if(~this.ring) {
-		along = _larger(size.height * Float(2), Px(Float(1)));
+		along = _larger(size.height * 2.0, 1);
 	}
 	// The amount from -1 to 1 as a position from 0 to 1.
-	next Float = this._turn!follow((before + 1.0) / 2.0, Float(0.5), Float(0), along, Bool(true), r, own, Bool(false)) * 2.0 - 1.0;
-	this.changed = Float(0.000001) < math$abs(next - before);
+	next Float = this._turn!follow((before + 1.0) / 2.0, 0.5, 0.0, along, true, r, own, false) * 2.0 - 1.0;
+	this.changed = 0.000001 < math$abs(next - before);
 	if(this.changed) {
 		this.amount = next;
 	}
@@ -176,13 +176,13 @@ Drawn draw(this ModRange[S KnobStyle], size Size, input Input) mut {
 	d Drawn();
 	d!scrolls(r);
 	if(this.ring) {
-		d!_ring(dial, Float(0), Float(1), Px(Float(3)), this.style:track(state):fade(Float(0.6)));
-		d!_ring(dial, this.base, to, Px(Float(3)), this.style:thumb(state));
+		d!_ring(dial, 0.0, 1.0, 3, this.style:track(state):fade(0.6));
+		d!_ring(dial, this.base, to, 3, this.style:thumb(state));
 		return d;
 	}
-	top Float = Float(1) - math$max(this.base, to);
-	d!rect(r, Radii(2), this.style:track(state):fade(Float(0.6)));
-	d!rect(Rect(Px(Float(0)), size.height * top, size.width, size.height * math$abs(to - this.base)), Radii(2), this.style:thumb(state));
+	top Float = 1.0 - math$max(this.base, to);
+	d!rect(r, Radii(2), this.style:track(state):fade(0.6));
+	d!rect(Rect(0, size.height * top, size.width, size.height * math$abs(to - this.base)), Radii(2), this.style:thumb(state));
 	return d;
 }
 
@@ -191,7 +191,7 @@ Drawn draw(this ModRange[S KnobStyle], size Size, input Input) mut {
 Input _onRing(input Input, dial _Dial) {
 	kept Input = input;
 	kept.events = List(Event);
-	inner Px = dial.radius - Px(Float(4));
+	inner Px = dial.radius - 4;
 	least Float = inner.value * inner.value;
 	outside Bool = least < _apart(input:pointer(), dial.center);
 	in(input.events) {

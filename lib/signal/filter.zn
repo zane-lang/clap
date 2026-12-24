@@ -36,22 +36,22 @@ type Filter = struct {
 /// `q` is the width: 0.7071 is a filter without a peak. A frequency above
 /// `highestFrequency(rate)` counts as that one.
 Filter(shape FilterShape, frequency Float, gain Float, q Float, rate Float) {
-	angle Float = Float(2) * _pi() * math$min(frequency, highestFrequency(rate)) / rate;
+	angle Float = 2.0 * _pi() * math$min(frequency, highestFrequency(rate)) / rate;
 	c Float = math$cos(angle);
-	alpha Float = math$sin(angle) / (Float(2) * math$max(q, Float(0.01)));
-	a Float = math$pow(Float(10), gain / 40.0);
-	side Float = Float(2) * math$sqrt(a) * alpha;
+	alpha Float = math$sin(angle) / (2.0 * math$max(q, 0.01));
+	a Float = math$pow(10.0, gain / 40.0);
+	side Float = 2.0 * math$sqrt(a) * alpha;
 	up Float = a + 1.0;
 	down Float = a - 1.0;
-	one Float = Float(1);
+	one Float(1);
 	return match (shape) {
-		lowPass => Filter._of((one - c) / 2.0, one - c, (one - c) / 2.0, one + alpha, ~Float(2) * c, one - alpha);
-		highPass => Filter._of((one + c) / 2.0, ~(one + c), (one + c) / 2.0, one + alpha, ~Float(2) * c, one - alpha);
-		bandPass => Filter._of(alpha, Float(0), ~alpha, one + alpha, ~Float(2) * c, one - alpha);
-		notch => Filter._of(one, ~Float(2) * c, one, one + alpha, ~Float(2) * c, one - alpha);
-		bell => Filter._of(one + alpha * a, ~Float(2) * c, one - alpha * a, one + alpha / a, ~Float(2) * c, one - alpha / a);
-		lowShelf => Filter._of(a * (up - down * c + side), Float(2) * a * (down - up * c), a * (up - down * c - side), up + down * c + side, ~Float(2) * (down + up * c), up + down * c - side);
-		highShelf => Filter._of(a * (up + down * c + side), ~Float(2) * a * (down + up * c), a * (up + down * c - side), up - down * c + side, Float(2) * (down - up * c), up - down * c - side);
+		lowPass => Filter._of((one - c) / 2.0, one - c, (one - c) / 2.0, one + alpha, ~2.0 * c, one - alpha);
+		highPass => Filter._of((one + c) / 2.0, ~(one + c), (one + c) / 2.0, one + alpha, ~2.0 * c, one - alpha);
+		bandPass => Filter._of(alpha, 0.0, ~alpha, one + alpha, ~2.0 * c, one - alpha);
+		notch => Filter._of(one, ~2.0 * c, one, one + alpha, ~2.0 * c, one - alpha);
+		bell => Filter._of(one + alpha * a, ~2.0 * c, one - alpha * a, one + alpha / a, ~2.0 * c, one - alpha / a);
+		lowShelf => Filter._of(a * (up - down * c + side), 2.0 * a * (down - up * c), a * (up - down * c - side), up + down * c + side, ~2.0 * (down + up * c), up + down * c - side);
+		highShelf => Filter._of(a * (up + down * c + side), ~2.0 * a * (down + up * c), a * (up + down * c - side), up - down * c + side, 2.0 * (down - up * c), up - down * c - side);
 	}
 }
 
@@ -80,13 +80,13 @@ Float next(this Filter, sample Float) mut {
 
 /// The decibels by which the filter changes a tone of `frequency` hertz.
 Float gainAt(this Filter, frequency Float, rate Float) {
-	angle Float = Float(2) * _pi() * frequency / rate;
+	angle Float = 2.0 * _pi() * frequency / rate;
 	c1 Float = math$cos(angle);
 	s1 Float = math$sin(angle);
 	c2 Float = math$cos(angle * 2.0);
 	s2 Float = math$sin(angle * 2.0);
 	above Float = math$hypot(this._b0 + this._b1 * c1 + this._b2 * c2, this._b1 * s1 + this._b2 * s2);
-	below Float = math$hypot(Float(1) + this._a1 * c1 + this._a2 * c2, this._a1 * s1 + this._a2 * s2);
+	below Float = math$hypot(1.0 + this._a1 * c1 + this._a2 * c2, this._a1 * s1 + this._a2 * s2);
 	return decibels(above / below);
 }
 

@@ -9,14 +9,14 @@ import std.math;
 /// belongs to `(i - 1) * rate / n` hertz, where `n` is the number of samples read.
 /// Fewer than two samples have no spectrum, and the list is empty.
 List[Float] spectrum(samples List[F32]) {
-	stages Int = Int(0);
+	stages Int(0);
 	loop(40) {
 		(i);
-		if(math$shiftLeft(Int(1), i) <= samples:size()) {
+		if(math$shiftLeft(1, i) <= samples:size()) {
 			stages = i;
 		}
 	}
-	size Int = math$shiftLeft(Int(1), stages);
+	size Int = math$shiftLeft(1, stages);
 	real List[Float] = List(size, Float(0));
 	imaginary List[Float] = List(size, Float(0));
 	if(samples:size() < 2) {
@@ -26,12 +26,12 @@ List[Float] spectrum(samples List[F32]) {
 	loop(size) {
 		(i);
 		// A Hann window, which fades the ends out.
-		window Float = 0.5 - 0.5 * math$cos(Float(2) * _pi() * Float(i - 1) / Float(size));
+		window Float = 0.5 - 0.5 * math$cos(2.0 * _pi() * Float(i - 1) / Float(size));
 		real[_swapped(i - 1, stages) + 1] = Float(samples[skipped + i]) * window;
 	}
 	loop(stages) {
 		(stage);
-		half Int = math$shiftLeft(Int(1), stage - 1);
+		half Int = math$shiftLeft(1, stage - 1);
 		loop(half) {
 			(k);
 			angle Float = ~(_pi() * Float(k - 1) / Float(half));
@@ -56,7 +56,7 @@ List[Float] spectrum(samples List[F32]) {
 		// The window halves the amplitude, and the other half of the wave lies at
 		// the negative frequency. The first and the last level have no negative
 		// frequency.
-		factor Float = Float(4);
+		factor Float(4);
 		if(i == 1 or i == size / 2 + 1) {
 			factor = Float(2);
 		}
@@ -67,10 +67,10 @@ List[Float] spectrum(samples List[F32]) {
 
 // `index`, counted from 0, with its lowest `bits` bits in the opposite order.
 Int _swapped(index Int, bits Int) {
-	out Int = Int(0);
+	out Int(0);
 	loop(bits) {
 		(i);
-		out = out * 2 + math$bitAnd(math$shiftRight(index, i - 1), Int(1));
+		out = out * 2 + math$bitAnd(math$shiftRight(index, i - 1), 1);
 	}
 	return out;
 }
@@ -84,8 +84,8 @@ Float pitch(samples List[F32], rate Float) {
 	likeness List[Float] = List(Float);
 	loop(half) {
 		(lag);
-		product Float = Float(0);
-		power Float = Float(0);
+		product Float(0);
+		power Float(0);
 		loop(half) {
 			(i);
 			a Float = Float(samples[i]);
@@ -93,18 +93,18 @@ Float pitch(samples List[F32], rate Float) {
 			product = product + a * b;
 			power = power + a * a + b * b;
 		}
-		if(~(Float(0.00001) < power)) {
+		if(~(0.00001 < power)) {
 			return Float(0);
 		}
 		likeness!push(product * 2.0 / power);
 	}
 	// The likeness starts at 1 and has a peak at each whole period. The first
 	// peak that is nearly as high as the highest belongs to the note.
-	falling Bool = Bool(false);
-	highest Float = Float(0);
+	falling Bool(false);
+	highest Float(0);
 	loop(2, half - 1) {
 		(i);
-		falling = falling or likeness[i] < Float(0);
+		falling = falling or likeness[i] < 0.0;
 		if(falling) {
 			highest = math$max(highest, likeness[i]);
 		}
@@ -115,13 +115,13 @@ Float pitch(samples List[F32], rate Float) {
 	falling = Bool(false);
 	loop(2, half - 1) {
 		(i);
-		falling = falling or likeness[i] < Float(0);
+		falling = falling or likeness[i] < 0.0;
 		here Float = likeness[i];
 		if(falling and highest * 0.9 < here and likeness[i - 1] <= here and likeness[i + 1] < here) {
 			// The peak of the parabola through the three points.
 			before Float = likeness[i - 1];
 			after Float = likeness[i + 1];
-			shift Float = (before - after) / (Float(2) * (before - here * 2.0 + after));
+			shift Float = (before - after) / (2.0 * (before - here * 2.0 + after));
 			return rate / (Float(i - 1) + shift);
 		}
 	}

@@ -9,14 +9,14 @@ import clapinfo;
 
 /// Whether the MIDI key `key` belongs to the black keys.
 Bool isBlack(key Int) {
-	step Int = math$mod(key, Int(12));
+	step Int = math$mod(key, 12);
 	return step == 1 or step == 3 or step == 6 or step == 8 or step == 10;
 }
 
 /// The name of the MIDI key `key`, such as `C#3`, where 60 is `C4`.
 String keyName(key Int) {
-	names List[String] = List([String("C"), String("C#"), String("D"), String("D#"), String("E"), String("F"), String("F#"), String("G"), String("G#"), String("A"), String("A#"), String("B")]);
-	step Int = math$mod(key, Int(12));
+	names List[String] = List(["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"], String);
+	step Int = math$mod(key, 12);
 	return names[step + 1] + String((key - step) / 12 - 1);
 }
 
@@ -39,7 +39,7 @@ Keyboard[AudioStyle](first Int, count Int) => Keyboard(first, count, AudioStyle(
 
 // The number of white keys below `key`.
 Int _whites(this Keyboard[S KeyStyle], key Int) {
-	whites Int = Int(0);
+	whites Int(0);
 	loop(key - this.first) {
 		(i);
 		if(~isBlack(this.first + i - 1)) {
@@ -50,20 +50,20 @@ Int _whites(this Keyboard[S KeyStyle], key Int) {
 }
 
 /// 18 by 80 logical pixels for each white key, where the constraints allow it.
-Size size(this Keyboard[S KeyStyle], c Constraints) => c:fit(Size(Px(Float(18 * this:_whites(this.first + this.count))), Px(Float(80))));
+Size size(this Keyboard[S KeyStyle], c Constraints) => c:fit(Size(Px(Float(18 * this:_whites(this.first + this.count))), 80));
 
 Rect _keyRect(this Keyboard[S KeyStyle], key Int, size Size) {
-	width Px = size.width / Float(math$max(this:_whites(this.first + this.count), Int(1)));
+	width Px = size.width / Float(math$max(this:_whites(this.first + this.count), 1));
 	x Px = width * Float(this:_whites(key));
 	if(isBlack(key)) {
-		return Rect(x - width * Float(0.3), 0, width * Float(0.6), size.height * Float(0.62));
+		return Rect(x - width * 0.3, 0, width * 0.6, size.height * 0.62);
 	}
 	return Rect(x, 0, width, size.height);
 }
 
 // The key at `at`, where a black key covers the white keys, or -1.
 Int _keyAt(this Keyboard[S KeyStyle], at Point, size Size) {
-	found Int = Int(~1);
+	found Int(~1);
 	loop(this.count) {
 		(i);
 		key Int = this.first + i - 1;
@@ -86,7 +86,7 @@ Drawn draw(this Keyboard[S KeyStyle], size Size, input Input) mut {
 	if(this._held) {
 		key Int = this:_keyAt(at, size);
 		if(0 <= key) {
-			velocity Float = _between(at.y / this:_keyRect(key, size).height, Float(0.05), Float(1));
+			velocity Float = _between(at.y / this:_keyRect(key, size).height, 0.05, 1.0);
 			// A held key keeps the velocity of its start.
 			if(0 < before:size()) {
 				if(before[1].key == key) {
@@ -96,7 +96,7 @@ Drawn draw(this Keyboard[S KeyStyle], size Size, input Input) mut {
 			this.notes!push(clapinfo$Note(key, velocity));
 		}
 	}
-	over Int = Int(~1);
+	over Int(~1);
 	if(input:over(r)) {
 		over = this:_keyAt(at, size);
 	}
@@ -145,14 +145,14 @@ Unit _key(this Drawn, style S KeyStyle, r Rect, key Int, state State) mut {
 	if(isBlack(key)) {
 		return this!rect(r, Radii(0, 0, 2, 2), style:blackKey(state));
 	}
-	this!rect(Rect(r.x + Px(Float(0.5)), r.y, r.width - Px(Float(1)), r.height), Radii(0, 0, 3, 3), style:whiteKey(state));
-	if(math$mod(key, Int(12)) == 0 and Px(Float(14)) < r.width) {
+	this!rect(Rect(r.x + 0.5, r.y, r.width - 1, r.height), Radii(0, 0, 3, 3), style:whiteKey(state));
+	if(math$mod(key, 12) == 0 and 14 < r.width) {
 		run TextRun = style:text(keyName(key), unbounded);
 		small Drawn();
 		small!text(run, Point(0, 0), style:keyInk());
-		scaled Float = Float(0.7);
+		scaled Float(0.7);
 		width Px = run.size.width * scaled;
-		this!add(Rect(r.x + (r.width - width) / Float(2), r.y + r.height - run.size.height * scaled - Px(Float(3)), run.size.width * scaled, run.size.height * scaled), small, Float(1), scaled);
+		this!add(Rect(r.x + (r.width - width) / 2.0, r.y + r.height - run.size.height * scaled - 3, run.size.width * scaled, run.size.height * scaled), small, 1.0, scaled);
 	}
 	return Unit();
 }
@@ -210,7 +210,7 @@ _RollAction.number Int {
 
 Bool ==(left _RollAction, right _RollAction) => left.number == right.number;
 
-PianoRoll[S](notes List[RollNote], length Float, style S RollStyle) => init{ notes; length; snap = Float(0.25); playing = ~Float(1); from = Float(0); top = Int(84); beatWidth = Px(Float(48)); keyHeight = Px(Float(12)); style; changed = Bool(false); focused = Bool(false); _drag = Draggable(); _action = _RollAction.none; _before = List(RollNote); _moved = Point(0, 0); _pressed = Point(0, 0); }
+PianoRoll[S](notes List[RollNote], length Float, style S RollStyle) => init{ notes; length; snap = Float(0.25); playing = ~Float(1); from = Float(0); top = Int(84); beatWidth = Px(48); keyHeight = Px(12); style; changed = Bool(false); focused = Bool(false); _drag = Draggable(); _action = _RollAction.none; _before = List(RollNote); _moved = Point(0, 0); _pressed = Point(0, 0); }
 PianoRoll[AudioStyle](notes List[RollNote], length Float) => PianoRoll(notes, length, AudioStyle());
 
 /// 480 by 240 logical pixels, where the constraints allow it.
@@ -219,7 +219,7 @@ Size size(this PianoRoll[S RollStyle], c Constraints) => c:fit(Size(480, 240));
 Bool dragging(this PianoRoll[S RollStyle]) => this._drag.dragging;
 
 // The width of the keys at the left edge.
-_rollKeys Px(Float(36));
+_rollKeys Px(36);
 
 Rect _noteRect(this PianoRoll[S RollStyle], note RollNote) => Rect(
 	this.beatWidth * (note.start - this.from),
@@ -229,7 +229,7 @@ Rect _noteRect(this PianoRoll[S RollStyle], note RollNote) => Rect(
 );
 
 Float _snapped(this PianoRoll[S RollStyle], beat Float) {
-	if(~(Float(0) < this.snap)) {
+	if(~(0.0 < this.snap)) {
 		return beat;
 	}
 	return math$floor(beat / this.snap + 0.5) * this.snap;
@@ -237,7 +237,7 @@ Float _snapped(this PianoRoll[S RollStyle], beat Float) {
 
 // The number of the top note at `at`, or 0.
 Int _noteAt(this PianoRoll[S RollStyle], at Point) {
-	found Int = Int(0);
+	found Int(0);
 	loop(this.notes:size()) {
 		(i);
 		if(this:_noteRect(this.notes[i]):contains(at)) {
@@ -273,7 +273,7 @@ Drawn draw(this PianoRoll[S RollStyle], size Size, input Input) mut {
 		this!_removeChosen();
 	}
 	content Drawn = this:_grid(space);
-	hovered Int = Int(0);
+	hovered Int(0);
 	if(inside:over(space)) {
 		hovered = this:_noteAt(inside:pointer());
 	}
@@ -281,21 +281,21 @@ Drawn draw(this PianoRoll[S RollStyle], size Size, input Input) mut {
 		(i);
 		note RollNote = this.notes[i];
 		r Rect = this:_noteRect(note);
-		guard(r.x + r.width < Px(Float(0)) or space.width < r.x);
-		number Int = Int(1);
+		guard(r.x + r.width < 0 or space.width < r.x);
+		number Int(1);
 		if(note.chosen) {
 			number = Int(2);
 		}
-		body Rect = Rect(r.x + Px(Float(0.5)), r.y + Px(Float(0.5)), _larger(Px(Float(2)), r.width - Px(Float(1))), r.height - Px(Float(1)));
+		body Rect = Rect(r.x + 0.5, r.y + 0.5, _larger(2, r.width - 1), r.height - 1);
 		content!rect(body, Radii(2), this.style:curve(number):fade(0.35 + note.velocity * 0.65));
 		if(i == hovered) {
 			content!border(body, Radii(2), 1, this.style:grip(State{ hovered = true; }));
 		}
-		content!cursor(Rect(r.x + r.width - Px(Float(5)), r.y, 5, r.height), Cursor.leftRight);
+		content!cursor(Rect(r.x + r.width - 5, r.y, 5, r.height), Cursor.leftRight);
 	}
 	if(this._drag.dragging and this._action == _RollAction.choose) {
 		area Rect = _spanned(this._pressed, this._pressed + this._moved);
-		content!rect(area, this.style:curve(1):fade(Float(0.15)));
+		content!rect(area, this.style:curve(1):fade(0.15));
 		content!border(area, 1, this.style:curve(1));
 	}
 	if(~(this.playing < this.from)) {
@@ -311,11 +311,11 @@ Drawn draw(this PianoRoll[S RollStyle], size Size, input Input) mut {
 }
 
 // The first beat in view when the clip's end is at the right edge.
-Float _lastFrom(this PianoRoll[S RollStyle], space Rect) => math$max(Float(0), this.length - space.width / this.beatWidth);
+Float _lastFrom(this PianoRoll[S RollStyle], space Rect) => math$max(0.0, this.length - space.width / this.beatWidth);
 
 Unit _scroll(this PianoRoll[S RollStyle], input Input, space Rect) mut {
 	by Float = input:scrolled().y.value / 48.0;
-	if(~input:over(space) or by == Float(0)) {
+	if(~input:over(space) or by == 0.0) {
 		return Unit();
 	}
 	held Modifiers = input:modifiers();
@@ -323,17 +323,17 @@ Unit _scroll(this PianoRoll[S RollStyle], input Input, space Rect) mut {
 		// The beat under the pointer stays there.
 		at Float = input:pointer().x.value;
 		old Float = this.beatWidth.value;
-		next Float = _between(old * math$pow(Float(1.2), ~by), Float(6), Float(400));
+		next Float = _between(old * math$pow(1.2, ~by), 6.0, 400.0);
 		this.beatWidth = Px(next);
-		this.from = _between(this.from + at / old - at / next, Float(0), this:_lastFrom(space));
+		this.from = _between(this.from + at / old - at / next, 0.0, this:_lastFrom(space));
 		return Unit();
 	}
 	if(held.shift) {
-		this.from = _between(this.from + by, Float(0), this:_lastFrom(space));
+		this.from = _between(this.from + by, 0.0, this:_lastFrom(space));
 		return Unit();
 	}
 	shown Int = Int.truncate(space.height / this.keyHeight);
-	this.top = math$min(math$max(this.top - Int.truncate(by * 3.0), math$min(shown, Int(127))), Int(127));
+	this.top = math$min(math$max(this.top - Int.truncate(by * 3.0), math$min(shown, 127)), 127);
 	return Unit();
 }
 
@@ -345,14 +345,14 @@ Unit _grab(this PianoRoll[S RollStyle], at Point, twice Bool, adds Bool) mut {
 	this._action = _RollAction.move;
 	if(hit == 0 and twice) {
 		start Float = this.from + at.x / this.beatWidth;
-		if(Float(0) < this.snap) {
+		if(0.0 < this.snap) {
 			start = math$floor(start / this.snap) * this.snap;
 		}
-		length Float = math$max(this.snap, Float(0.0625));
+		length Float = math$max(this.snap, 0.0625);
 		key Int = this.top - Int.truncate(math$floor(at.y / this.keyHeight));
-		this!_chooseOnly(Int(0));
+		this!_chooseOnly(0);
 		if(~(this.length < start + length) and 0 <= key) {
-			note RollNote = RollNote(key, start, length, Float(0.8));
+			note RollNote = RollNote(key, start, length, 0.8);
 			note.chosen = Bool(true);
 			this.notes!push(note);
 			this._action = _RollAction.stretch;
@@ -362,7 +362,7 @@ Unit _grab(this PianoRoll[S RollStyle], at Point, twice Bool, adds Bool) mut {
 	if(hit == 0 and ~twice) {
 		this._action = _RollAction.choose;
 		if(~adds) {
-			this!_chooseOnly(Int(0));
+			this!_chooseOnly(0);
 		}
 	}
 	if(0 < hit and twice) {
@@ -376,7 +376,7 @@ Unit _grab(this PianoRoll[S RollStyle], at Point, twice Bool, adds Bool) mut {
 		}
 		this.notes[hit].chosen = Bool(true);
 		r Rect = this:_noteRect(this.notes[hit]);
-		if(r.x + r.width - Px(Float(5)) < at.x) {
+		if(r.x + r.width - 5 < at.x) {
 			this._action = _RollAction.stretch;
 		}
 	}
@@ -415,14 +415,14 @@ Unit _follow(this PianoRoll[S RollStyle], moved Point) mut {
 			this.notes[i].chosen = note.chosen or touches;
 		}
 		if(note.chosen and action == _RollAction.move) {
-			this.notes[i].start = _between(this:_snapped(note.start + beats), Float(0), this.length - note.length);
-			this.notes[i].key = math$min(math$max(note.key + keys, Int(0)), Int(127));
+			this.notes[i].start = _between(this:_snapped(note.start + beats), 0.0, this.length - note.length);
+			this.notes[i].key = math$min(math$max(note.key + keys, 0), 127);
 			this.changed = Bool(true);
 		}
 		if(note.chosen and action == _RollAction.stretch) {
 			// The shortest length also fits between the start and the end of the clip.
 			room Float = math$max(this.length - note.start, note.length);
-			least Float = math$min(math$max(this.snap, Float(0.0625)), room);
+			least Float = math$min(math$max(this.snap, 0.0625), room);
 			end Float = math$min(this:_snapped(note.start + note.length + beats), this.length);
 			this.notes[i].length = math$max(least, end - note.start);
 			this.changed = Bool(true);
@@ -461,10 +461,10 @@ Drawn _grid(this PianoRoll[S RollStyle], space Rect) {
 		key Int = this.top - i + 1;
 		y Px = this.keyHeight * Float(i - 1);
 		if(isBlack(key)) {
-			d!rect(Rect(0, y, space.width, this.keyHeight), this.style:grid():fade(Float(0.35)));
+			d!rect(Rect(0, y, space.width, this.keyHeight), this.style:grid():fade(0.35));
 		}
-		if(math$mod(key, Int(12)) == 0) {
-			d!rect(Rect(Px(Float(0)), y + this.keyHeight - Px(Float(1)), space.width, 1), this.style:grid());
+		if(math$mod(key, 12) == 0) {
+			d!rect(Rect(0, y + this.keyHeight - 1, space.width, 1), this.style:grid());
 		}
 	}
 	first Int = Int.truncate(math$floor(this.from));
@@ -473,8 +473,8 @@ Drawn _grid(this PianoRoll[S RollStyle], space Rect) {
 		beat Int = first + i - 1;
 		x Px = this.beatWidth * (Float(beat) - this.from);
 		guard(this.length < Float(beat));
-		strength Float = Float(0.5);
-		if(math$mod(beat, Int(4)) == 0) {
+		strength Float(0.5);
+		if(math$mod(beat, 4) == 0) {
 			strength = Float(1);
 		}
 		d!rect(Rect(x, 0, 1, space.height), this.style:grid():fade(strength));
@@ -490,15 +490,15 @@ Drawn _keys(this PianoRoll[S RollStyle], height Px) {
 		key Int = this.top - i + 1;
 		guard(key < 0);
 		r Rect = Rect(0, this.keyHeight * Float(i - 1), _rollKeys, this.keyHeight);
-		d!rect(Rect(r.x, r.y, r.width, r.height - Px(Float(0.5))), this.style:whiteKey(State{}));
+		d!rect(Rect(r.x, r.y, r.width, r.height - 0.5), this.style:whiteKey(State{}));
 		if(isBlack(key)) {
-			d!rect(Rect(r.x, r.y, r.width * Float(0.62), r.height), Radii(0, 2, 2, 0), this.style:blackKey(State{}));
+			d!rect(Rect(r.x, r.y, r.width * 0.62, r.height), Radii(0, 2, 2, 0), this.style:blackKey(State{}));
 		}
-		if(math$mod(key, Int(12)) == 0) {
+		if(math$mod(key, 12) == 0) {
 			run TextRun = this.style:text(keyName(key), unbounded);
 			small Drawn();
 			small!text(run, Point(0, 0), this.style:keyInk());
-			d!add(Rect(r.x + r.width - run.size.width * Float(0.65) - Px(Float(3)), r.y + (r.height - run.size.height * Float(0.65)) / Float(2), run.size.width * Float(0.65), run.size.height * Float(0.65)), small, Float(1), Float(0.65));
+			d!add(Rect(r.x + r.width - run.size.width * 0.65 - 3, r.y + (r.height - run.size.height * 0.65) / 2.0, run.size.width * 0.65, run.size.height * 0.65), small, 1.0, 0.65);
 		}
 	}
 	return d;

@@ -42,7 +42,7 @@ Scale.decibels(low Float, high Float) => init{ low; high; unit = String(" dB"); 
 Scale.frequency(low Float, high Float) => init{ low; high; unit = String(" Hz"); digits = Int(0); _curve = _Curve.frequency; }
 
 // The amplitude ratio that a mixer's fader spreads over its length.
-Float _taper(this Scale, value Float) => math$pow(Float(10), (value - this.high) / 80.0);
+Float _taper(this Scale, value Float) => math$pow(10.0, (value - this.high) / 80.0);
 
 /// The parameter's value at `position`.
 Float value(this Scale, position Float) {
@@ -57,7 +57,7 @@ Float value(this Scale, position Float) {
 
 Float _level(this Scale, at Float) {
 	least Float = this:_taper(this.low);
-	return math$max(this.low, this.high + Float(80) * math$log(least + (Float(1) - least) * at) / math$log(Float(10)));
+	return math$max(this.low, this.high + 80.0 * math$log(least + (1.0 - least) * at) / math$log(10.0));
 }
 
 /// The position of `value`.
@@ -68,7 +68,7 @@ Float position(this Scale, value Float) {
 	}
 	return match (this._curve) {
 		[linear, stepped] => (inside - this.low) / (this.high - this.low);
-		decibels => _clamp((this:_taper(inside) - this:_taper(this.low)) / (Float(1) - this:_taper(this.low)));
+		decibels => _clamp((this:_taper(inside) - this:_taper(this.low)) / (1.0 - this:_taper(this.low)));
 		frequency => math$log(inside / this.low) / math$log(this.high / this.low);
 	}
 }
@@ -77,7 +77,7 @@ Float position(this Scale, value Float) {
 /// control takes it as its `step`.
 Float step(this Scale) {
 	if(this._curve == _Curve.stepped and this.low < this.high) {
-		return Float(1) / (this.high - this.low);
+		return 1.0 / (this.high - this.low);
 	}
 	return Float(0);
 }
@@ -87,8 +87,8 @@ String text(this Scale, value Float) {
 	if(this._curve == _Curve.decibels and ~(this.low < value)) {
 		return "-inf" + this.unit;
 	}
-	if(this._curve == _Curve.frequency and ~(value < Float(1000))) {
-		return decimal(value / 1000.0, Int(2)) + " kHz";
+	if(this._curve == _Curve.frequency and ~(value < 1000.0)) {
+		return decimal(value / 1000.0, 2) + " kHz";
 	}
 	return decimal(value, this.digits) + this.unit;
 }
@@ -98,7 +98,7 @@ String text(this Scale, value Float) {
 /// lowest value of a scale of decibels.
 Float parse(this Scale, text String, other Float) {
 	number String("");
-	thousands Bool = Bool(false);
+	thousands Bool(false);
 	loop(text:byteCount()) {
 		(i);
 		c String = text:slice(i, 1):toLower();
@@ -126,10 +126,10 @@ Float parse(this Scale, text String, other Float) {
 List[Float] ticks(this Scale) {
 	ticks List[Float] = List(Float);
 	candidates List[Float] = match (this._curve) {
-		decibels => List([Float(12), Float(6), Float(0), ~Float(6), ~Float(12), ~Float(24), ~Float(36), ~Float(48), ~Float(60)]);
-		frequency => List([Float(20), Float(50), Float(100), Float(200), Float(500), Float(1000), Float(2000), Float(5000), Float(10000), Float(20000)]);
-		linear => this:_even(Int(4));
-		stepped => this:_even(math$min(Int(12), Int.truncate(this.high - this.low)));
+		decibels => List([12.0, 6.0, 0.0, ~6.0, ~12.0, ~24.0, ~36.0, ~48.0, ~60.0], Float);
+		frequency => List([20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0], Float);
+		linear => this:_even(4);
+		stepped => this:_even(math$min(12, Int.truncate(this.high - this.low)));
 	}
 	in(candidates) {
 		(c);
@@ -150,7 +150,7 @@ List[Float] _even(this Scale, parts Int) {
 	}
 	loop(parts + 1) {
 		(i);
-		out!push(this:value(Float(i - 1) / Float(math$max(parts, Int(1)))));
+		out!push(this:value(Float(i - 1) / Float(math$max(parts, 1))));
 	}
 	return out;
 }

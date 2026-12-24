@@ -18,7 +18,7 @@ Panel() => init{ _knob = widgets$Knob(Params():value(1)); _meter = widgets$Meter
 alias Panel.Params = Params;
 
 /// The width of the meter, with the space around it.
-_side gui$Px(Float(38));
+_side gui$Px(38);
 
 /// Takes the space that a parent offers when another widget holds the panel. clap
 /// calls `draw` alone, with the window's size.
@@ -46,7 +46,7 @@ Unit show(this Panel, shown Params) mut {
 /// The user holds the parameter 1 while the user drags the knob.
 List[Int] held(this Panel) {
 	if(this._knob:widgets$dragging()) {
-		return List([Int(1)]);
+		return List([1], Int);
 	}
 	return List(Int);
 }

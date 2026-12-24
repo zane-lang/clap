@@ -9,7 +9,7 @@ type Params = struct {
 
 Params(gain Float) => init{ _gain = gain; }
 
-Params() => Params(Float(0.5));
+Params() => Params(0.5);
 
 /// Reads the number that `save` wrote. Other bytes give the default values.
 Params.load(bytes List[U8]) {

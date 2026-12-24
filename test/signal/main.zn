@@ -22,7 +22,7 @@ List[F32] sine(frequency Float, gain Float, rate Float, count Int) {
 	out List[F32] = List(F32);
 	loop(count) {
 		(i);
-		out!push(F32.round(math$sin(Float(6.283185307179586) * frequency * Float(i - 1) / rate) * gain));
+		out!push(F32.round(math$sin(6.283185307179586 * frequency * Float(i - 1) / rate) * gain));
 	}
 	return out;
 }
@@ -32,35 +32,35 @@ Bool endsWithSix(samples List[F32]) =>
 	samples:size() == 4 and samples[1] == F32(3.0) and samples[2] == F32(4.0) and samples[3] == F32(5.0) and samples[4] == F32(6.0);
 
 Unit levels(this Checks) mut {
-	this!check(near(signal$decibels(Float(0.5)), ~Float(6.0206), Float(0.001)) and near(signal$amplitude(~Float(20)), Float(0.1), Float(0.0001)), "decibels and amplitudes convert");
-	peak signal$Peak(Float(1000));
-	peak!signal$add(List([F32(0.1), F32(0.0) - F32(0.5), F32(0.2)]), Int(0), Int(3));
-	this!check(peak.level == Float(0.5), "a peak has the highest amplitude");
-	peak!signal$add(List(Int(1000), F32(0.0)), Int(0), Int(1000));
-	this!check(near(signal$decibels(peak.level), ~Float(30.0206), Float(0.01)), "a peak falls by 24 dB in a second");
-	trail signal$Trail(Int(4));
-	trail!signal$add(List([F32(1.0), F32(2.0), F32(3.0)]), Int(1), Int(2));
-	trail!signal$add(List([F32(4.0), F32(5.0), F32(6.0)]), Int(0), Int(3));
+	this!check(near(signal$decibels(0.5), ~6.0206, 0.001) and near(signal$amplitude(~20.0), 0.1, 0.0001), "decibels and amplitudes convert");
+	peak signal$Peak(1000.0);
+	peak!signal$add([F32(0.1), F32(0.0) - F32(0.5), F32(0.2)], 0, 3);
+	this!check(peak.level == 0.5, "a peak has the highest amplitude");
+	peak!signal$add(List(1000, F32(0.0)), 0, 1000);
+	this!check(near(signal$decibels(peak.level), ~30.0206, 0.01), "a peak falls by 24 dB in a second");
+	trail signal$Trail(4);
+	trail!signal$add([F32(1.0), F32(2.0), F32(3.0)], 1, 2);
+	trail!signal$add([F32(4.0), F32(5.0), F32(6.0)], 0, 3);
 	this!check(endsWithSix(trail:signal$samples()), "a trail keeps the last samples in order");
-	trail!signal$add(List([F32(1.0), F32(2.0), F32(3.0), F32(4.0), F32(5.0), F32(6.0)]), Int(0), Int(6));
+	trail!signal$add([F32(1.0), F32(2.0), F32(3.0), F32(4.0), F32(5.0), F32(6.0)], 0, 6);
 	this!check(endsWithSix(trail:signal$samples()), "a trail takes more samples than it keeps");
-	least signal$Trail(Int(0));
-	least!signal$add(List([F32(1.0), F32(2.0)]), Int(0), Int(2));
+	least signal$Trail(0);
+	least!signal$add([F32(1.0), F32(2.0)], 0, 2);
 	this!check(least:signal$samples():size() == 1, "a trail keeps at least one sample");
 	return Unit();
 }
 
 Unit filters(this Checks) mut {
-	rate Float = Float(48000);
-	low signal$Filter(signal$FilterShape.lowPass, Float(1000), Float(0), Float(0.70710678), rate);
-	this!check(near(low:signal$gainAt(Float(1000), rate), ~Float(3.0103), Float(0.01)) and near(low:signal$gainAt(Float(10), rate), Float(0), Float(0.01)), "a low pass has -3 dB at its frequency");
-	bell signal$Filter(signal$FilterShape.bell, Float(500), Float(6), Float(1), rate);
-	this!check(near(bell:signal$gainAt(Float(500), rate), Float(6), Float(0.001)), "a bell has its gain at its frequency");
-	shelf signal$Filter(signal$FilterShape.highShelf, Float(500), ~Float(9), Float(0.7), rate);
-	this!check(near(shelf:signal$gainAt(Float(20000), rate), ~Float(9), Float(0.05)) and near(shelf:signal$gainAt(Float(5), rate), Float(0), Float(0.05)), "a shelf has its gain on one side");
+	rate Float(48000);
+	low signal$Filter(signal$FilterShape.lowPass, 1000.0, 0.0, 0.70710678, rate);
+	this!check(near(low:signal$gainAt(1000.0, rate), ~3.0103, 0.01) and near(low:signal$gainAt(10.0, rate), 0.0, 0.01), "a low pass has -3 dB at its frequency");
+	bell signal$Filter(signal$FilterShape.bell, 500.0, 6.0, 1.0, rate);
+	this!check(near(bell:signal$gainAt(500.0, rate), 6.0, 0.001), "a bell has its gain at its frequency");
+	shelf signal$Filter(signal$FilterShape.highShelf, 500.0, ~9.0, 0.7, rate);
+	this!check(near(shelf:signal$gainAt(20000.0, rate), ~9.0, 0.05) and near(shelf:signal$gainAt(5.0, rate), 0.0, 0.05), "a shelf has its gain on one side");
 	// The filter changes a real tone by the amount that `gainAt` returns.
-	highest Float = Float(0);
-	tone List[F32] = sine(Float(500), Float(1), rate, Int(9600));
+	highest Float(0);
+	tone List[F32] = sine(500.0, 1.0, rate, 9600);
 	loop(tone:size()) {
 		(i);
 		out Float = bell!signal$next(Float(tone[i]));
@@ -68,20 +68,20 @@ Unit filters(this Checks) mut {
 			highest = math$max(highest, out);
 		}
 	}
-	this!check(near(signal$decibels(highest), Float(6), Float(0.05)), "a bell raises a tone by its gain");
+	this!check(near(signal$decibels(highest), 6.0, 0.05), "a bell raises a tone by its gain");
 	return Unit();
 }
 
 Unit spectra(this Checks) mut {
-	rate Float = Float(48000);
-	levels List[Float] = signal$spectrum(sine(Float(3000), Float(0.5), rate, Int(1100)));
+	rate Float(48000);
+	levels List[Float] = signal$spectrum(sine(3000.0, 0.5, rate, 1100));
 	this!check(levels:size() == 513, "a spectrum reads a power of two of the samples");
 	// 3000 Hz is 64 times the distance between two levels.
-	this!check(near(levels[65], ~Float(6.02), Float(0.05)) and levels[90] < ~Float(100), "a tone has its level at its frequency alone, not " + String(levels[65]));
+	this!check(near(levels[65], ~6.02, 0.05) and levels[90] < ~100.0, "a tone has its level at its frequency alone, not " + String(levels[65]));
 	this!check(signal$spectrum(List(F32)):size() == 0, "no samples have no spectrum");
-	this!check(signal$spectrum(List([F32(1.0)])):size() == 0, "one sample has no spectrum");
-	steady List[Float] = signal$spectrum(List(Int(1024), F32(1.0)));
-	this!check(near(steady[1], Float(0), Float(0.001)), "a constant signal of 1 has 0 dB, not " + String(steady[1]));
+	this!check(signal$spectrum([F32(1.0)]):size() == 0, "one sample has no spectrum");
+	steady List[Float] = signal$spectrum(List(1024, F32(1.0)));
+	this!check(near(steady[1], 0.0, 0.001), "a constant signal of 1 has 0 dB, not " + String(steady[1]));
 	fastest List[F32] = List(F32);
 	loop(512) {
 		(i);
@@ -89,39 +89,39 @@ Unit spectra(this Checks) mut {
 		fastest!push(F32(0.0) - F32(1.0));
 	}
 	ends List[Float] = signal$spectrum(fastest);
-	this!check(near(ends[513], Float(0), Float(0.001)), "a tone at half the rate has its level, not " + String(ends[513]));
-	found Float = signal$pitch(sine(Float(220), Float(0.3), rate, Int(2048)), rate);
-	this!check(near(found, Float(220), Float(0.3)), "the pitch of a tone is its frequency, not " + String(found));
+	this!check(near(ends[513], 0.0, 0.001), "a tone at half the rate has its level, not " + String(ends[513]));
+	found Float = signal$pitch(sine(220.0, 0.3, rate, 2048), rate);
+	this!check(near(found, 220.0, 0.3), "the pitch of a tone is its frequency, not " + String(found));
 	chord List[F32] = List(F32);
-	first List[F32] = sine(Float(110), Float(0.2), rate, Int(2048));
-	second List[F32] = sine(Float(220), Float(0.4), rate, Int(2048));
+	first List[F32] = sine(110.0, 0.2, rate, 2048);
+	second List[F32] = sine(220.0, 0.4, rate, 2048);
 	loop(2048) {
 		(i);
 		chord!push(first[i] + second[i]);
 	}
 	low Float = signal$pitch(chord, rate);
-	this!check(near(low, Float(110), Float(0.5)), "an overtone does not hide the note, not " + String(low));
-	this!check(signal$pitch(List(Int(2048), F32(0.0)), rate) == Float(0), "silence has no pitch");
+	this!check(near(low, 110.0, 0.5), "an overtone does not hide the note, not " + String(low));
+	this!check(signal$pitch(List(2048, F32(0.0)), rate) == 0.0, "silence has no pitch");
 	return Unit();
 }
 
 Unit loudness(this Checks) mut {
-	rate Float = Float(48000);
-	meter signal$Loudness(rate, Int(2));
+	rate Float(48000);
+	meter signal$Loudness(rate, 2);
 	// The standard's own check: a tone of 997 Hz with 0 dB in one channel has
 	// -3.01 LUFS.
-	block List[F32] = sine(Float(997), Float(1), rate, Int(48000));
+	block List[F32] = sine(997.0, 1.0, rate, 48000);
 	loop(48000) {
 		(i);
 		block!push(F32(0.0));
 	}
-	meter!signal$add(block, Int(48000));
-	this!check(near(meter.momentary, ~Float(3.01), Float(0.02)) and near(meter.integrated, ~Float(3.01), Float(0.02)), "a full tone has -3.01 LUFS, not " + String(meter.momentary));
+	meter!signal$add(block, 48000);
+	this!check(near(meter.momentary, ~3.01, 0.02) and near(meter.integrated, ~3.01, 0.02), "a full tone has -3.01 LUFS, not " + String(meter.momentary));
 	// The three blocks at the tone's end hold silence too, and count.
 	loop(4) {
 		(i);
-		meter!signal$add(List(Int(96000), F32(0.0)), Int(48000));
+		meter!signal$add(List(96000, F32(0.0)), 48000);
 	}
-	this!check(meter.momentary < ~Float(100) and meter.shortTerm < ~Float(100) and near(meter.integrated, ~Float(3.72), Float(0.02)), "silence does not count in the integrated loudness, not " + String(meter.integrated));
+	this!check(meter.momentary < ~100.0 and meter.shortTerm < ~100.0 and near(meter.integrated, ~3.72, 0.02), "silence does not count in the integrated loudness, not " + String(meter.integrated));
 	return Unit();
 }

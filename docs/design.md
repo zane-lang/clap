@@ -201,8 +201,8 @@ A control that the user drags has a `dragging` method, and a control with severa
 The value of a control is a position from 0 to 1. A `widgets$Scale` maps the position to the parameter's value, and writes and reads the value as text. A scale is linear, stepped, in decibels or in hertz:
 
 ```zane
-cutoff widgets$Scale = widgets$Scale.frequency(Float(20), Float(20000));
-text String = cutoff:widgets$text(cutoff:widgets$value(Float(0.5)));   // "632 Hz"
+cutoff widgets$Scale = widgets$Scale.frequency(20.0, 20000.0);
+text String = cutoff:widgets$text(cutoff:widgets$value(0.5));   // "632 Hz"
 ```
 
 Each widget takes its look from a style, as tessera's widgets do ([tessera's design](https://github.com/zane-lang/tessera/blob/main/docs/design.md) §5.7). `KnobStyle`, `DisplayStyle`, `MeterStyle`, `KeyStyle`, `RollStyle` and `ParamStyle` are kinds that list the colours and boxes that the widgets read. `AudioStyle` satisfies all of them and the kinds of tessera's own widgets, and it is the default: `widgets$Knob(0.5)` is a `widgets$Knob[widgets$AudioStyle]`. A plugin with a look of its own declares a style type and passes a value of it as the last argument.
@@ -210,8 +210,8 @@ Each widget takes its look from a style, as tessera's widgets do ([tessera's des
 `AudioStyle` also satisfies `plot$PlotStyle`, so a plot can look like the displays beside it. This example draws the graph of a waveshaper, whose list `heights` holds its output for inputs from -1 to 1. It needs the import `tessera.plot`:
 
 ```zane
-line plot$Series = plot$Series.samples(heights, ~Float(1), Float(1)):plot$filledTo(Float(0));
-shaper plot$Plot[widgets$AudioStyle] = plot$Plot(List([line]), widgets$AudioStyle());
+line plot$Series = plot$Series.samples(heights, ~1.0, 1.0):plot$filledTo(0.0);
+shaper plot$Plot[widgets$AudioStyle] = plot$Plot([line], widgets$AudioStyle());
 ```
 
 ### 3.8 The `signal` package
