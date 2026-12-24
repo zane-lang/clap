@@ -50,7 +50,7 @@ cd gain
 
 If `zane` does not know the command `new`, `zane self update` installs a version that has it. If the compiler is not installed, `zane new` prints the command that installs it.
 
-The project pins clap, and the versions of std and tessera that clap works with. No release of the three publishes prebuilt objects, so `zane` compiles them from source. `zane new` names the template's package `gain`, which is in `bin/gain/`, after the new directory, or after `--name`.
+The project pins clap, and the versions of std and tessera that clap works with. It names std and tessera as `source`, so `zane` compiles them from source. `zane new` names the template's package `gain`, which is in `bin/gain/`, after the new directory, or after `--name`.
 
 The template's `plugin.zn` holds the plugin type `Gain`, `panel.zn` the main widget `Panel`, `dsp.zn` the DSP and `params.zn` the parameter.
 
@@ -94,6 +94,10 @@ The test package `test/clap` declares a fake plugin, checks what `clap` reads fr
 The test package `test/signal` checks the measurements of `signal`. The test package `test/widgets` draws each widget with tessera's CPU renderer and compares the image with a PNG file in `test/widgets/golden/`. A check fails when a channel of any pixel differs by more than 2, and then writes the image it drew as `NAME.actual.png` beside the golden image. When the golden image is missing, the check writes it from the run and fails, so a person looks at every new image before it becomes the reference.
 
 [`templates/gain`](templates/gain) is an example plugin with a knob and a meter, and the template that `zane new` copies. It is a project of its own whose manifest names this checkout as `../..`, so `zane build` in that directory builds it with clap's current code. CI runs [clap-validator](https://github.com/free-audio/clap-validator) on it. When a change here moves `std`, `tessera` or the compiler to another version, change the template's `zane.coda` and `zane-lock.coda` too, because clap and the template must use the same versions.
+
+## Releasing
+
+Open **Actions → Release minor → Run workflow** and choose `main`. The workflow works out the next tag, such as `v0.8` after `v0.7`, tests clap on Linux and Windows, and the packages `signal` and `widgets` on macOS too, and packs its objects. It then adds a commit with their checksums, in `zane-artifacts.coda`, to `main`, and publishes the release with that commit tagged. **Release major** does the same for the next major, once you type its tag, such as `v1.0`, to confirm. Do not make a tag by hand: it has no prebuilt objects, and nothing checks its version. [`project-releases.md`](https://github.com/zane-lang/zane/blob/main/docs/project-releases.md) describes each step and the recovery from a failed run.
 
 ## License
 
