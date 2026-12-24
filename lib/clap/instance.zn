@@ -24,7 +24,7 @@ type Instance = #struct {
 
 Instance(window ^desktop$Embedded) {
 	main Plugin.Main = Plugin.Main();
-	return init{ _main = main; _data = _Data(main:data(), Int(0)); _request = _Request(Plugin.Main.Params()); _window = window; _readings = List(F32); _time = Float(0); _pressed = Bool(false); _unsaved = Bool(false); }
+	return init{ _main = main; _data = _Data(main:data(), 0); _request = _Request(Plugin.Main.Params()); _window = window; _readings = List(F32); _time = Float(0); _pressed = Bool(false); _unsaved = Bool(false); }
 }
 
 // The main widget's data, which `process` reads, and the number of times it
@@ -263,7 +263,7 @@ List[_Played] _lastCalls(calls List[_Played]) {
 	loop(calls:size()) {
 		(i);
 		event _Event = calls[i].event;
-		later Bool = Bool(false);
+		later Bool(false);
 		loop(i + 1, calls:size()) {
 			(k);
 			other _Event = calls[k].event;
@@ -278,7 +278,7 @@ List[_Played] _lastCalls(calls List[_Played]) {
 
 // Whether `notes` holds a note with the key and the channel of `note`.
 Bool _holdsKey(notes List[clapinfo$Note], note clapinfo$Note) {
-	found Bool = Bool(false);
+	found Bool(false);
 	in(notes) {
 		(other);
 		found = found or other.key == note.key and other.channel == note.channel;
@@ -311,7 +311,7 @@ _Frame(change _Change, open Bool, failure String) => init{ change; open = _flag(
 // against the values it holds then (design §7.2). While no window is open, the
 // frame has no events and draws nothing.
 _Frame _frame(this Instance, time Int) mut {
-	this._time = Float(time) / Float(1000000000);
+	this._time = Float(time) / 1000000000.0;
 	this._main!show(this._request.values);
 	this._main!hear(this._readings);
 	this._readings = List(F32);
@@ -325,7 +325,7 @@ _Frame _frame(this Instance, time Int) mut {
 	this._window!desktop$draw(drawn) ? failure {
 		return _Frame(change, open, failure);
 	}
-	return _Frame(change, open, String(""));
+	return _Frame(change, open, "");
 }
 
 // Runs a frame in which the user releases the mouse button outside every widget.
@@ -333,12 +333,12 @@ _Frame _frame(this Instance, time Int) mut {
 _Change _letGo(this Instance) mut {
 	this._main!show(this._request.values);
 	before Plugin.Main.Params = this._main:params();
-	away gui$Px = gui$Px(~Float(1000000));
+	away gui$Px(~1000000.0);
 	release gui$Event = gui$Event.release(gui$Click(gui$Point(away, away), gui$MouseButton.left));
-	this._main!draw(this._window:desktop$size(), gui$Input(gui$Point(away, away), List([release]), this._time, Float(0)));
+	this._main!draw(this._window:desktop$size(), gui$Input(gui$Point(away, away), [release], this._time, 0.0));
 	main Plugin.Main = this._main;
 	edited Bool = this._request!_record(before, main);
-	return _Change(edited, this!_changes(List([release])));
+	return _Change(edited, this!_changes([release]));
 }
 
 createInstance ^Instance(windows desktop$Windows) {
@@ -414,7 +414,7 @@ openWindow _Text(this Instance, parent @primitives$I64, width @primitives$F64, h
 	this._window!desktop$open(Int(parent), _size(width, height)) ? failure {
 		return _Text(failure);
 	}
-	return _Text(String(""));
+	return _Text("");
 } export "zane_clap_gui_open";
 
 letGo _Change(this Instance) mut {

@@ -50,7 +50,7 @@ Drawn draw(this Waveform[S DisplayStyle], size Size, input Input) mut {
 	r Rect = Rect(0, 0, size);
 	d Drawn();
 	field Rect = d!_display(this.style, size);
-	this!_measure(math$max(Int.truncate(field.width.value), Int(1)));
+	this!_measure(math$max(Int.truncate(field.width.value), 1));
 	this.changed = Bool(false);
 	if(this.selects) {
 		this._drag!update(r, input);
@@ -74,22 +74,22 @@ Drawn draw(this Waveform[S DisplayStyle], size Size, input Input) mut {
 	if(this.start < this.end) {
 		a Px = this:_place(field, _between(this.start, this.from, this.to));
 		b Px = this:_place(field, _between(this.end, this.from, this.to));
-		d!rect(Rect(a, field.y, b - a, field.height), this.style:curve(1):fade(Float(0.25)));
+		d!rect(Rect(a, field.y, b - a, field.height), this.style:curve(1):fade(0.25));
 	}
-	middle Px = field.y + field.height / Float(2);
-	half Px = field.height / Float(2) - Px(Float(2));
-	d!rect(Rect(field.x, middle - Px(Float(0.5)), field.width, 1), this.style:grid());
+	middle Px = field.y + field.height / 2.0;
+	half Px = field.height / 2.0 - 2;
+	d!rect(Rect(field.x, middle - 0.5, field.width, 1), this.style:grid());
 	upper List[Point] = List(Point);
 	lower List[Px] = List(Px);
 	loop(this._highs:size()) {
 		(i);
 		// Silence still draws a thin line.
-		upper!push(Point(field.x + Px(Float(i) - 0.5), middle - half * _between(this._highs[i], ~Float(1), Float(1)) - Px(Float(0.5))));
-		lower!push(middle - half * _between(this._lows[i], ~Float(1), Float(1)) + Px(Float(0.5)));
+		upper!push(Point(field.x + Px(Float(i) - 0.5), middle - half * _between(this._highs[i], ~1.0, 1.0) - 0.5));
+		lower!push(middle - half * _between(this._lows[i], ~1.0, 1.0) + 0.5);
 	}
 	d!area(upper, lower, this.style:curve(1));
 	if(~(this.playing < this.from) and ~(this.to < this.playing)) {
-		d!rect(Rect(this:_place(field, this.playing) - Px(Float(0.75)), field.y, 1.5, field.height), this.style:grip(State{ on = true; }));
+		d!rect(Rect(this:_place(field, this.playing) - 0.75, field.y, 1.5, field.height), this.style:grip(State{ on = true; }));
 	}
 	return d;
 }
@@ -114,7 +114,7 @@ Unit _measure(this Waveform[S DisplayStyle], columns Int) mut {
 			column plot$Range = part;
 			// A column whose samples are all infinite or NaN draws as silence.
 			if(part:plot$isEmpty()) {
-				column = plot$Range(Float(0), Float(0));
+				column = plot$Range(0.0, 0.0);
 			}
 			lows!push(column.from);
 			highs!push(column.to);
@@ -145,26 +145,26 @@ Size size(this Scope[S DisplayStyle], c Constraints) => c:fit(Size(240, 120));
 Drawn draw(this Scope[S DisplayStyle], size Size, input Input) mut {
 	d Drawn();
 	field Rect = d!_display(this.style, size);
-	middle Px = field.y + field.height / Float(2);
-	d!rect(Rect(field.x, middle - Px(Float(0.5)), field.width, 1), this.style:grid());
+	middle Px = field.y + field.height / 2.0;
+	d!rect(Rect(field.x, middle - 0.5, field.width, 1), this.style:grid());
 	half Int = this.samples:size() / 2;
-	start Int = Int(1);
-	found Bool = Bool(false);
+	start Int(1);
+	found Bool(false);
 	loop(half - 1) {
 		(i);
-		if(~found and Float(this.samples[i]) < Float(0) and ~(Float(this.samples[i + 1]) < Float(0))) {
+		if(~found and Float(this.samples[i]) < 0.0 and ~(Float(this.samples[i + 1]) < 0.0)) {
 			start = i + 1;
 			found = Bool(true);
 		}
 	}
 	line List[Point] = List(Point);
-	parts Int = math$min(half, math$max(Int.truncate(field.width.value), Int(1)));
+	parts Int = math$min(half, math$max(Int.truncate(field.width.value), 1));
 	loop(parts) {
 		(i);
 		sample Int = start + (i - 1) * half / parts;
-		part Float = Float(i - 1) / Float(math$max(parts - 1, Int(1)));
-		value Float = _between(Float(this.samples[sample]) * this.gain, ~Float(1), Float(1));
-		line!push(Point(field.x + field.width * part, middle - (field.height / Float(2) - Px(Float(2))) * value));
+		part Float = Float(i - 1) / Float(math$max(parts - 1, 1));
+		value Float = _between(Float(this.samples[sample]) * this.gain, ~1.0, 1.0);
+		line!push(Point(field.x + field.width * part, middle - (field.height / 2.0 - 2) * value));
 	}
 	d!polyline(line, 1.5, this.style:curve(1));
 	return d;
@@ -178,8 +178,8 @@ Float _levelAt(levels List[Float], rate Float, frequency Float, next Float) {
 		return ~Float(200);
 	}
 	bins Float = Float(2 * (count - 1)) / rate;
-	from Float = _between(frequency * bins + 1.0, Float(1), Float(count));
-	to Float = _between(next * bins + 1.0, Float(1), Float(count));
+	from Float = _between(frequency * bins + 1.0, 1.0, Float(count));
+	to Float = _between(next * bins + 1.0, 1.0, Float(count));
 	first Int = math$min(Int.truncate(from), count - 1);
 	part Float = from - Float(first);
 	level Float = levels[first] + (levels[first + 1] - levels[first]) * part;
@@ -207,7 +207,7 @@ type Spectrum[S DisplayStyle] = struct {
 	_levels List[Float];
 }
 
-Spectrum[S](rate Float, style S DisplayStyle) => init{ samples = List(F32); rate; low = ~Float(90); high = Float(0); fall = Float(40); scale = Scale.frequency(Float(20), Float(20000)); style; _levels = List(Float); }
+Spectrum[S](rate Float, style S DisplayStyle) => init{ samples = List(F32); rate; low = ~Float(90); high = Float(0); fall = Float(40); scale = Scale.frequency(20.0, 20000.0); style; _levels = List(Float); }
 Spectrum[AudioStyle](rate Float) => Spectrum(rate, AudioStyle());
 
 /// 360 by 160 logical pixels, where the constraints allow it.
@@ -217,7 +217,7 @@ Drawn draw(this Spectrum[S DisplayStyle], size Size, input Input) mut {
 	d Drawn();
 	field Rect = d!_display(this.style, size);
 	d!_frequencies(this.style, this.scale, field);
-	columns Int = math$max(Int.truncate(field.width.value / 2.0), Int(2));
+	columns Int = math$max(Int.truncate(field.width.value / 2.0), 2);
 	if(~(this._levels:size() == columns)) {
 		this._levels = List(columns, ~Float(200));
 	}
@@ -234,10 +234,10 @@ Drawn draw(this Spectrum[S DisplayStyle], size Size, input Input) mut {
 	loop(columns) {
 		(i);
 		part Float = _clamp((this._levels[i] - this.low) / (this.high - this.low));
-		line!push(Point(field.x + field.width * (Float(i - 1) / Float(columns - 1)), field.y + field.height * (Float(1) - part)));
+		line!push(Point(field.x + field.width * (Float(i - 1) / Float(columns - 1)), field.y + field.height * (1.0 - part)));
 	}
 	base Px = field.y + field.height;
-	d!area(line, base, Paint.linear(field:origin(), Point(field.x, base), this.style:curve(1):fade(Float(0.5)), this.style:curve(1):fade(Float(0.1))));
+	d!area(line, base, Paint.linear(field:origin(), Point(field.x, base), this.style:curve(1):fade(0.5), this.style:curve(1):fade(0.1)));
 	d!polyline(line, 1.5, this.style:curve(1));
 	return d;
 }
@@ -259,9 +259,9 @@ Size size(this Goniometer[S DisplayStyle], c Constraints) => c:fit(Size(160, 176
 
 /// The correlation of the two channels, from -1 to 1, or 0 for silence.
 Float correlation(this Goniometer[S DisplayStyle]) {
-	both Float = Float(0);
-	a Float = Float(0);
-	b Float = Float(0);
+	both Float(0);
+	a Float(0);
+	b Float(0);
 	loop(math$min(this.left:size(), this.right:size())) {
 		(i);
 		l Float = Float(this.left[i]);
@@ -270,7 +270,7 @@ Float correlation(this Goniometer[S DisplayStyle]) {
 		a = a + l * l;
 		b = b + r * r;
 	}
-	if(~(Float(0.0000000001) < a * b)) {
+	if(~(0.0000000001 < a * b)) {
 		return Float(0);
 	}
 	return both / math$sqrt(a * b);
@@ -279,34 +279,34 @@ Float correlation(this Goniometer[S DisplayStyle]) {
 Drawn draw(this Goniometer[S DisplayStyle], size Size, input Input) mut {
 	d Drawn();
 	field Rect = d!_display(this.style, size):inset(4);
-	center Point = Point(field.x + field.width / Float(2), field.y + (field.height - Px(Float(14))) / Float(2));
-	radius Px = _smaller(field.width, field.height - Px(Float(14))) / Float(2);
-	side Px = radius * Float(0.70710678);
+	center Point = Point(field.x + field.width / 2.0, field.y + (field.height - 14) / 2.0);
+	radius Px = _smaller(field.width, field.height - 14) / 2.0;
+	side Px = radius * 0.70710678;
 	d!line(Point(center.x - side, center.y - side), Point(center.x + side, center.y + side), 1, this.style:grid());
 	d!line(Point(center.x + side, center.y - side), Point(center.x - side, center.y + side), 1, this.style:grid());
-	d!arc(center, radius, Float(0), _pi() * 2.0, 1, this.style:grid());
+	d!arc(center, radius, 0.0, _pi() * 2.0, 1, this.style:grid());
 	count Int = math$min(this.left:size(), this.right:size());
 	// At most 512 points, however many samples there are.
-	parts Int = math$min(count, Int(512));
+	parts Int = math$min(count, 512);
 	loop(parts) {
 		(i);
 		sample Int = (i - 1) * count / parts + 1;
 		l Float = Float(this.left[sample]);
 		r Float = Float(this.right[sample]);
-		x Float = _between((r - l) * 0.5, ~Float(1), Float(1));
-		y Float = _between((l + r) * 0.5, ~Float(1), Float(1));
+		x Float = _between((r - l) * 0.5, ~1.0, 1.0);
+		y Float = _between((l + r) * 0.5, ~1.0, 1.0);
 		at Point = Point(center.x + radius * x, center.y - radius * y);
-		d!rect(Rect(at.x - Px(Float(0.75)), at.y - Px(Float(0.75)), 1.5, 1.5), this.style:curve(1):fade(Float(0.8)));
+		d!rect(Rect(at.x - 0.75, at.y - 0.75, 1.5, 1.5), this.style:curve(1):fade(0.8));
 	}
-	bar Rect = Rect(field.x, field.y + field.height - Px(Float(8)), field.width, 6);
+	bar Rect = Rect(field.x, field.y + field.height - 8, field.width, 6);
 	d!rect(bar, Radii(2), this.style:grid());
 	found Float = this:correlation();
-	number Int = Int(3);
-	if(found < Float(0)) {
+	number Int(3);
+	if(found < 0.0) {
 		number = Int(2);
 	}
 	place Px = bar.x + bar.width * ((found + 1.0) / 2.0);
-	d!rect(Rect(place - Px(Float(2)), bar.y - Px(Float(1)), 4, 8), Radii(2), this.style:curve(number));
+	d!rect(Rect(place - 2, bar.y - 1, 4, 8), Radii(2), this.style:curve(number));
 	return d;
 }
 
@@ -326,7 +326,7 @@ type Spectrogram[S DisplayStyle] = struct {
 	_history List[List[Float]];
 }
 
-Spectrogram[S](rate Float, style S DisplayStyle) => init{ samples = List(F32); rate; low = ~Float(90); high = Float(0); scale = Scale.frequency(Float(20), Float(20000)); columns = Int(120); rows = Int(40); style; _history = List(List[Float]); }
+Spectrogram[S](rate Float, style S DisplayStyle) => init{ samples = List(F32); rate; low = ~Float(90); high = Float(0); scale = Scale.frequency(20.0, 20000.0); columns = Int(120); rows = Int(40); style; _history = List(List[Float]); }
 Spectrogram[AudioStyle](rate Float) => Spectrogram(rate, AudioStyle());
 
 /// 360 by 160 logical pixels, where the constraints allow it.
@@ -352,7 +352,7 @@ Drawn draw(this Spectrogram[S DisplayStyle], size Size, input Input) mut {
 		}
 		this._history!push(column);
 	}
-	extra Int = this._history:size() - math$max(this.columns, Int(0));
+	extra Int = this._history:size() - math$max(this.columns, 0);
 	if(0 < extra) {
 		this._history = this._history:slice(extra + 1, this._history:size() - extra);
 	}
@@ -374,4 +374,4 @@ Drawn draw(this Spectrogram[S DisplayStyle], size Size, input Input) mut {
 }
 
 // Black, violet, orange and pale yellow, from cold to hot.
-_heat plot$ColorMap(List([Color.rgb(10, 8, 24), Color.rgb(110, 30, 130), Color.rgb(245, 120, 40), Color.rgb(255, 250, 200)]));
+_heat plot$ColorMap([Color.rgb(10, 8, 24), Color.rgb(110, 30, 130), Color.rgb(245, 120, 40), Color.rgb(255, 250, 200)]);

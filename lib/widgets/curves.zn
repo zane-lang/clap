@@ -51,12 +51,12 @@ Drawn draw(this XYPad[S DisplayStyle], size Size, input Input) mut {
 	if(this._drag.started and this._drag.count == 2) {
 		this.x = this.initialX;
 		this.y = this.initialY;
-		this._exact = Point(field.x + field.width * this.initialX, field.y + field.height * (Float(1) - this.initialY));
+		this._exact = Point(field.x + field.width * this.initialX, field.y + field.height * (1.0 - this.initialY));
 	}
 	this.changed = ~(this.x == x) or ~(this.y == y);
-	at Point = Point(field.x + field.width * this.x, field.y + field.height * (Float(1) - this.y));
-	d!line(Point(at.x, 2), Point(at.x, size.height - Px(Float(2))), 1, this.style:grid());
-	d!line(Point(2, at.y), Point(size.width - Px(Float(2)), at.y), 1, this.style:grid());
+	at Point = Point(field.x + field.width * this.x, field.y + field.height * (1.0 - this.y));
+	d!line(Point(at.x, 2), Point(at.x, size.height - 2), 1, this.style:grid());
+	d!line(Point(2, at.y), Point(size.width - 2, at.y), 1, this.style:grid());
 	d!_grip(this.style, at, State{ hovered = input:over(r); held = this._drag.dragging; });
 	return d;
 }
@@ -90,25 +90,25 @@ List[Int] held(this Envelope[S DisplayStyle]) {
 		return List(Int);
 	}
 	if(this._point == 1) {
-		return List([Int(1)]);
+		return List([1], Int);
 	}
 	if(this._point == 2) {
-		return List([Int(2), Int(3)]);
+		return List([2, 3], Int);
 	}
-	return List([Int(4)]);
+	return List([4], Int);
 }
 
 // The three points in `field`: each time takes up to 30 percent of the width, and
 // the sustain 10 percent.
 List[Point] _points(this Envelope[S DisplayStyle], field Rect) {
-	third Px = field.width * Float(0.3);
+	third Px = field.width * 0.3;
 	peak Px = field.x + third * this.attack;
-	level Px = field.y + field.height * (Float(1) - this.sustain);
+	level Px = field.y + field.height * (1.0 - this.sustain);
 	settled Px = peak + third * this.decay;
 	return List([
 		Point(peak, field.y),
 		Point(settled, level),
-		Point(settled + field.width * Float(0.1) + third * this.release, field.y + field.height)
+		Point(settled + field.width * 0.1 + third * this.release, field.y + field.height)
 	]);
 }
 
@@ -128,7 +128,7 @@ Drawn draw(this Envelope[S DisplayStyle], size Size, input Input) mut {
 	if(0 < this._point and (~(moved.x.value == 0.0) or ~(moved.y.value == 0.0))) {
 		exact Point = this._exact + _fine(moved, input);
 		this._exact = exact;
-		third Px = field.width * Float(0.3);
+		third Px = field.width * 0.3;
 		if(this._point == 1) {
 			this.attack = _clamp((exact.x - field.x) / third);
 		}
@@ -137,7 +137,7 @@ Drawn draw(this Envelope[S DisplayStyle], size Size, input Input) mut {
 			this.sustain = _clamp((field.y + field.height - exact.y) / field.height);
 		}
 		if(this._point == 3) {
-			this.release = _clamp((exact.x - points[2].x - field.width * Float(0.1)) / third);
+			this.release = _clamp((exact.x - points[2].x - field.width * 0.1) / third);
 		}
 	}
 	if(~this._drag.dragging) {
@@ -146,13 +146,13 @@ Drawn draw(this Envelope[S DisplayStyle], size Size, input Input) mut {
 	this.changed = ~(before[1] == this.attack and before[2] == this.decay and before[3] == this.sustain and before[4] == this.release);
 	points = this:_points(field);
 	base Px = field.y + field.height;
-	hold Point = Point(points[2].x + field.width * Float(0.1), points[2].y);
+	hold Point = Point(points[2].x + field.width * 0.1, points[2].y);
 	line List[Point] = List(Point);
-	line!_bend(Point(field.x, base), points[1], ~Float(0.3));
-	line!_bend(points[1], points[2], ~Float(0.5));
+	line!_bend(Point(field.x, base), points[1], ~0.3);
+	line!_bend(points[1], points[2], ~0.5);
 	line!push(hold);
-	line!_bend(hold, points[3], ~Float(0.5));
-	d!area(line, base, this.style:curve(1):fade(Float(0.2)));
+	line!_bend(hold, points[3], ~0.5);
+	d!area(line, base, this.style:curve(1):fade(0.2));
 	d!polyline(line, 1.5, this.style:curve(1));
 	near Int = _nearest(points, input:pointer());
 	loop(3) {
@@ -164,8 +164,8 @@ Drawn draw(this Envelope[S DisplayStyle], size Size, input Input) mut {
 
 // The number of the point nearest to `at`.
 Int _nearest(points List[Point], at Point) {
-	best Int = Int(0);
-	least Float = Float(0);
+	best Int(0);
+	least Float(0);
 	loop(points:size()) {
 		(i);
 		distance Float = _apart(points[i], at);
@@ -189,8 +189,8 @@ Float _bent(t Float, bend Float) {
 
 // Adds a line from `from` to `to`, which bends by `bend`.
 Unit _bend(this List[Point], from Point, to Point, bend Float) mut {
-	parts Int = _between(((to.x - from.x) / Px(Float(3))), Float(1), Float(64)):_whole();
-	if(bend == Float(0)) {
+	parts Int = _between(((to.x - from.x) / Px(3)), 1.0, 64.0):_whole();
+	if(bend == 0.0) {
 		parts = Int(1);
 	}
 	loop(parts + 1) {
@@ -212,8 +212,8 @@ type CurvePoint = struct {
 	bend Float;
 }
 
-CurvePoint(x Float, y Float) => CurvePoint(x, y, Float(0));
-CurvePoint(x Float, y Float, bend Float) => init{ x = _clamp(x); y = _clamp(y); bend = _between(bend, ~Float(1), Float(1)); }
+CurvePoint(x Float, y Float) => CurvePoint(x, y, 0.0);
+CurvePoint(x Float, y Float, bend Float) => init{ x = _clamp(x); y = _clamp(y); bend = _between(bend, ~1.0, 1.0); }
 
 /// A curve through points, as for an LFO or a waveshaper. The user drags a point,
 /// drags a line between two points to bend it, and adds or removes a point with a
@@ -287,7 +287,7 @@ List[CurvePoint] curvePoints(numbers List[Float]) {
 	return points;
 }
 
-Point _placed(field Rect, p CurvePoint) => Point(field.x + field.width * p.x, field.y + field.height * (Float(1) - p.y));
+Point _placed(field Rect, p CurvePoint) => Point(field.x + field.width * p.x, field.y + field.height * (1.0 - p.y));
 
 Drawn draw(this Curve[S DisplayStyle], size Size, input Input) mut {
 	r Rect = Rect(0, 0, size);
@@ -329,13 +329,13 @@ Drawn draw(this Curve[S DisplayStyle], size Size, input Input) mut {
 		(i);
 		line!_bend(_placed(field, points[i]), _placed(field, points[i + 1]), points[i].bend);
 	}
-	d!area(line, field.y + field.height, this.style:curve(1):fade(Float(0.15)));
+	d!area(line, field.y + field.height, this.style:curve(1):fade(0.15));
 	d!polyline(line, 1.5, this.style:curve(1));
 	pointer Point = input:pointer();
 	loop(points:size()) {
 		(i);
 		at Point = _placed(field, points[i]);
-		d!_grip(this.style, at, State{ hovered = input:over(r) and _apart(at, pointer) < Float(64); held = this._point == i; });
+		d!_grip(this.style, at, State{ hovered = input:over(r) and _apart(at, pointer) < 64.0; held = this._point == i; });
 	}
 	return d;
 }
@@ -349,10 +349,10 @@ Unit _grab(this Curve[S DisplayStyle], field Rect, at Point, twice Bool) mut {
 		places!push(_placed(field, p));
 	}
 	near Int = _nearest(places, at);
-	hit Bool = 0 < near and _apart(places[math$max(near, Int(1))], at) < Float(64);
+	hit Bool = 0 < near and _apart(places[math$max(near, 1)], at) < 64.0;
 	x Float = _clamp((at.x - field.x) / field.width);
 	y Float = _clamp((field.y + field.height - at.y) / field.height);
-	line Int = Int(1);
+	line Int(1);
 	loop(this.points:size() - 1) {
 		(i);
 		if(~(x < this.points[i].x)) {
@@ -394,7 +394,7 @@ Unit _move(this Curve[S DisplayStyle], field Rect, by Point) mut {
 		if(this.points[i + 1].y < this.points[i].y) {
 			up = ~up;
 		}
-		bend Float = _between(this.points[i].bend + up, ~Float(1), Float(1));
+		bend Float = _between(this.points[i].bend + up, ~1.0, 1.0);
 		this.points[i].bend = bend;
 		this.changed = Bool(true);
 	}
@@ -453,7 +453,7 @@ type FilterCurve[S DisplayStyle] = struct {
 	_exact Point;
 }
 
-FilterCurve[S](bands List[Band], rate Float, style S DisplayStyle) => init{ bands; rate; range = Float(18); scale = Scale.frequency(Float(20), math$min(Float(20000), signal$highestFrequency(rate))); style; chosen = Int(0); changed = Bool(false); _drag = Draggable(); _exact = Point(0, 0); }
+FilterCurve[S](bands List[Band], rate Float, style S DisplayStyle) => init{ bands; rate; range = Float(18); scale = Scale.frequency(20.0, math$min(20000.0, signal$highestFrequency(rate))); style; chosen = Int(0); changed = Bool(false); _drag = Draggable(); _exact = Point(0, 0); }
 FilterCurve[AudioStyle](bands List[Band], rate Float) => FilterCurve(bands, rate, AudioStyle());
 
 /// 360 by 160 logical pixels, where the constraints allow it.
@@ -469,7 +469,7 @@ Int dragging(this FilterCurve[S DisplayStyle]) {
 
 /// The decibels by which the bands together change a tone of `frequency` hertz.
 Float responseAt(bands List[Band], rate Float, frequency Float) {
-	sum Float = Float(0);
+	sum Float(0);
 	in(bands) {
 		(band);
 		if(band.on) {
@@ -480,7 +480,7 @@ Float responseAt(bands List[Band], rate Float, frequency Float) {
 }
 
 Point _bandAt(this FilterCurve[S DisplayStyle], field Rect, band Band) {
-	gain Float = Float(0);
+	gain Float(0);
 	if(band.shape:signal$hasGain()) {
 		gain = band.gain;
 	}
@@ -496,7 +496,7 @@ Drawn draw(this FilterCurve[S DisplayStyle], size Size, input Input) mut {
 		(i);
 		y Px = field.y + field.height * (Float(i) / 4.0);
 		d!line(Point(field.x, y), Point(field.x + field.width, y), 1, this.style:grid());
-		d!_label(this.style, decimal(this.range * (0.5 - Float(i) / 4.0) * 2.0, Int(0)), Point(field.x + Px(Float(16)), y - Px(Float(8))), Float(0.5));
+		d!_label(this.style, decimal(this.range * (0.5 - Float(i) / 4.0) * 2.0, 0), Point(field.x + 16, y - 8), 0.5);
 	}
 	this.changed = Bool(false);
 	this._drag!update(r, input);
@@ -516,7 +516,7 @@ Drawn draw(this FilterCurve[S DisplayStyle], size Size, input Input) mut {
 		this._exact = places[near];
 		if(this._drag.count == 2) {
 			this.bands[near].gain = Float(0);
-			this._exact = Point(places[near].x, field.y + field.height / Float(2));
+			this._exact = Point(places[near].x, field.y + field.height / 2.0);
 			this.changed = Bool(true);
 		}
 	}
@@ -530,17 +530,17 @@ Drawn draw(this FilterCurve[S DisplayStyle], size Size, input Input) mut {
 		}
 		this.changed = Bool(true);
 	}
-	hovered Int = Int(0);
+	hovered Int(0);
 	if(input:over(r) and 0 < places:size()) {
 		near Int = _nearest(places, input:pointer());
-		if(_apart(places[near], input:pointer()) < Float(196)) {
+		if(_apart(places[near], input:pointer()) < 196.0) {
 			hovered = near;
 		}
 	}
 	turned Float = input:scrolled().y.value / 48.0;
-	if(0 < hovered and ~(turned == Float(0))) {
-		width Float = this.bands[hovered].q * math$pow(Float(1.1), ~turned);
-		this.bands[hovered].q = _between(width, Float(0.1), Float(20));
+	if(0 < hovered and ~(turned == 0.0)) {
+		width Float = this.bands[hovered].q * math$pow(1.1, ~turned);
+		this.bands[hovered].q = _between(width, 0.1, 20.0);
 		this.changed = Bool(true);
 	}
 	if(0 < hovered) {
@@ -555,24 +555,24 @@ Drawn draw(this FilterCurve[S DisplayStyle], size Size, input Input) mut {
 		}
 	}
 	line List[Point] = List(Point);
-	parts Int = math$max(Int.truncate(field.width.value / 2.0), Int(1));
+	parts Int = math$max(Int.truncate(field.width.value / 2.0), 1);
 	loop(parts + 1) {
 		(i);
 		part Float = Float(i - 1) / Float(parts);
-		sum Float = Float(0);
+		sum Float(0);
 		in(filters) {
 			(filter);
 			sum = sum + filter:signal$gainAt(this.scale:value(part), this.rate);
 		}
 		line!push(Point(field.x + field.width * part, field.y + field.height * _clamp(0.5 - sum / this.range / 2.0)));
 	}
-	d!area(line, field.y + field.height / Float(2), this.style:curve(1):fade(Float(0.2)));
+	d!area(line, field.y + field.height / 2.0, this.style:curve(1):fade(0.2));
 	d!polyline(line, 1.5, this.style:curve(1));
 	loop(this.bands:size()) {
 		(i);
 		at Point = this:_bandAt(field, this.bands[i]);
 		held Bool = this._drag.dragging and i == this.chosen;
-		opacity Float = Float(1);
+		opacity Float(1);
 		if(~this.bands[i].on) {
 			opacity = Float(0.4);
 		}
@@ -590,16 +590,16 @@ Unit _frequencies(this Drawn, style S DisplayStyle, scale Scale, field Rect) mut
 		(f);
 		at Float = scale:position(f);
 		x Px = field.x + field.width * at;
-		guard(~(Float(0.01) < at) or ~(at < 0.99));
+		guard(~(0.01 < at) or ~(at < 0.99));
 		this!line(Point(x, field.y), Point(x, field.y + field.height), 1, style:grid());
-		text String = decimal(f, Int(0));
-		if(~(f < Float(1000))) {
-			text = decimal(f / 1000.0, Int(0)) + "k";
+		text String = decimal(f, 0);
+		if(~(f < 1000.0)) {
+			text = decimal(f / 1000.0, 0) + "k";
 		}
-		half Px = style:text(text, unbounded).size.width / Float(2);
+		half Px = style:text(text, unbounded).size.width / 2.0;
 		if(last < x - half and x + half < field.x + field.width) {
-			this!_label(style, text, Point(x, field.y + field.height - Px(Float(10))), Float(0.5));
-			last = x + half + Px(Float(4));
+			this!_label(style, text, Point(x, field.y + field.height - 10), 0.5);
+			last = x + half + 4;
 		}
 	}
 	return Unit();

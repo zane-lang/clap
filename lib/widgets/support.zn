@@ -7,7 +7,7 @@ import tessera.gui$;
 // What the widgets share.
 
 Float _pi() => Float(3.141592653589793);
-Float _clamp(v Float) => math$min(math$max(v, Float(0)), Float(1));
+Float _clamp(v Float) => math$min(math$max(v, 0.0), 1.0);
 Float _between(v Float, low Float, high Float) => math$min(math$max(v, low), high);
 
 Px _px(v Float) => Px(v);
@@ -28,7 +28,7 @@ Px _larger(a Px, b Px) {
 
 // `value` from 0 to 1, at the nearest step, where a step of 0 stands for none.
 Float _stepped(value Float, step Float) {
-	if(~(Float(0) < step)) {
+	if(~(0.0 < step)) {
 		return _clamp(value);
 	}
 	return _clamp(math$floor(_clamp(value) / step + 0.5) * step);
@@ -37,7 +37,7 @@ Float _stepped(value Float, step Float) {
 // The steps that the user makes with the wheel over `r` and with the arrow keys;
 // up and right raise a value.
 Float _steps(input Input, r Rect, focused Bool) {
-	steps Float = Float(0);
+	steps Float(0);
 	if(input:over(r)) {
 		// One notch of a wheel scrolls by 48 logical pixels.
 		steps = ~(input:scrolled().y.value / 48.0);
@@ -54,7 +54,7 @@ Float _steps(input Input, r Rect, focused Bool) {
 // The part of a drag that counts: a tenth of it while the user holds Shift.
 Point _fine(moved Point, input Input) {
 	if(input:modifiers().shift) {
-		return moved / Float(10);
+		return moved / 10.0;
 	}
 	return moved;
 }
@@ -88,18 +88,18 @@ Float follow(this _Turn, value Float, initial Float, step Float, along Px, verti
 	if(vertical) {
 		by = ~(moved.y / along);
 	}
-	if(~this._reset and ~(by == Float(0))) {
+	if(~this._reset and ~(by == 0.0)) {
 		exact Float = _clamp(this._exact + by);
 		this._exact = exact;
 		out = _stepped(exact, step);
 	}
 	turned Float = _steps(input, r, focused);
-	if(~(turned == Float(0))) {
-		size Float = Float(0.02);
+	if(~(turned == 0.0)) {
+		size Float(0.02);
 		if(input:modifiers().shift) {
 			size = Float(0.002);
 		}
-		if(Float(0) < step) {
+		if(0.0 < step) {
 			size = step;
 		}
 		out = _stepped(out + turned * size, step);
@@ -118,12 +118,12 @@ Rect _display(this Drawn, style S DisplayStyle, size Size) mut {
 // Draws `text` with its middle at `at`.
 Unit _label(this Drawn, style S TextStyle, text String, at Point, opacity Float) mut {
 	run TextRun = style:text(text, unbounded);
-	return this!text(run, Point(at.x - run.size.width / Float(2), at.y - run.size.height / Float(2)), style:ink(State{}):fade(opacity));
+	return this!text(run, Point(at.x - run.size.width / 2.0, at.y - run.size.height / 2.0), style:ink(State{}):fade(opacity));
 }
 
 // Draws a point that the user drags.
 Unit _grip(this Drawn, style S DisplayStyle, at Point, state State) mut {
-	this!circle(at, 6, style:grip(state):fade(Float(0.35)));
+	this!circle(at, 6, style:grip(state):fade(0.35));
 	return this!circle(at, 4, style:grip(state));
 }
 

@@ -75,7 +75,7 @@ Unit window(this Session) mut {
 	magenta Int(16711935);
 	this!_begin();
 	api String = String(this._host!_guiApi());
-	this!check(String(this._host!_guiPreferred()) == api and this!_supports(api, Bool(false)) and ~this!_supports(api, Bool(true)) and ~this!_supports("cocoa", Bool(false)), "the plugin embeds its window in one of the window system");
+	this!check(String(this._host!_guiPreferred()) == api and this!_supports(api, false) and ~this!_supports(api, true) and ~this!_supports("cocoa", false), "the plugin embeds its window in one of the window system");
 	this!check(~this!_measures(320, 200) and ~Bool(this._host!_guiShow()), "a plugin without a GUI has no window");
 	opened Bool = Bool(this._host!_windowOpen(@primitives$I64(400), @primitives$I64(300)));
 	this!check(opened, "the tests need a display");
@@ -97,25 +97,25 @@ Unit window(this Session) mut {
 	this!check(this!_process(4) and this!_shows(85, blue) and this!_shows(75, white), "the window follows automation");
 	this!check(this!_process(4) and this!_reportsNothing(), "automation is no edit");
 	requests Int = Int(this._host!_flushRequests());
-	this!_point(240, 50, Bool(true));
-	this!_point(240, 50, Bool(false));
+	this!_point(240, 50, true);
+	this!_point(240, 50, false);
 	this!check(this!_shows(235, white) and this!_shows(245, blue) and Int(this._host!_flushRequests()) == requests + 1, "a click edits the value");
 	this!check(this!_process(4) and this!_reports(0.75) and this!_holds(0, 0.75, 0.0), "the next block reports the click and follows it");
-	this!_point(80, 50, Bool(true));
+	this!_point(80, 50, true);
 	this!check(this!_shows(75, white) and this!_shows(85, blue) and this!_process(4) and this!_tells("bv"), "a press starts a gesture");
 	this!check(Bool(this._host!_guiHide()) and this!_process(4) and this!_tells("e") and this!_value(7) == 0.25, "a window that hides ends the gesture");
 	this!check(Bool(this._host!_guiShow()), "the window shows after the gesture");
-	this!_point(240, 50, Bool(true));
-	this!_point(240, 50, Bool(false));
+	this!_point(240, 50, true);
+	this!_point(240, 50, false);
 	this!check(this!_shows(235, white) and this!_shows(245, blue) and this!_process(4) and this!_tells("bve"), "the next click is a gesture of its own");
 	changes Int = Int(this._host!_changes());
-	this!_point(40, 180, Bool(true));
+	this!_point(40, 180, true);
 	this!check(this!_receives(40.0) and Int(this._host!_changes()) == changes, "the DSP follows the data during a drag");
-	this!_point(40, 180, Bool(false));
+	this!_point(40, 180, false);
 	this!check(this!_marks(changes + 1), "the end of the drag marks the project as changed");
-	this!_point(0, 180, Bool(true));
+	this!_point(0, 180, true);
 	this!check(this!_receives(0.0) and Bool(this._host!_guiHide()) and Int(this._host!_changes()) == changes + 2 and Bool(this._host!_guiShow()), "a window that hides ends the drag of the data");
-	this!_point(0, 180, Bool(false));
+	this!_point(0, 180, false);
 	this._host!_deactivate();
 
 	// The size.
@@ -125,15 +125,15 @@ Unit window(this Session) mut {
 
 	// Hidden and shown.
 	this!check(Bool(this._host!_guiHide()) and ~Bool(this._host!_ticking()) and Bool(this._host!_viewHides()), "a hidden window runs no frames");
-	this!_refuse(Bool(true));
+	this!_refuse(true);
 	this!check(~Bool(this._host!_guiShow()) and Bool(this._host!_viewHides()), "a window stays hidden when the host refuses its timer");
-	this!_refuse(Bool(false));
+	this!_refuse(false);
 	this!check(Bool(this._host!_guiShow()) and Bool(this._host!_ticking()) and this!_shows(220, white) and this!_covers(300, 150), "the window shows again");
 
 	// A second instance beside the first.
 	this._host!_switch();
 	this!check(Bool(this._host!_create(@primitives$String("org.example.fake"))) and this!_embed() and this!_shows(155, white) and this!_shows(165, blue), "a second instance opens its own window");
-	this!_point(80, 50, Bool(true));
+	this!_point(80, 50, true);
 	this!check(this!_shows(75, white) and this!_shows(85, blue) and this!_value(7) == 0.25, "a click changes the instance it goes to");
 	this._host!_switch();
 	this!check(this!_value(7) == 0.75, "the other instance keeps its value");

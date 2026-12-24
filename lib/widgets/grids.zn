@@ -55,20 +55,20 @@ Drawn draw(this MultiSlider[S DisplayStyle], size Size, input Input) mut {
 			this.values[_columnAt(field, drag.at, count)] = Float(0);
 		}
 	}
-	width Px = field.width / Float(math$max(count, Int(1)));
+	width Px = field.width / Float(math$max(count, 1));
 	loop(count) {
 		(i);
 		height Px = field.height * this.values[i];
-		bar Rect = Rect(field.x + width * Float(i - 1) + Px(Float(1)), field.y + field.height - height, _larger(Px(Float(1)), width - Px(Float(2))), height);
-		d!rect(bar, this.style:curve(1):fade(Float(0.75)));
-		d!rect(Rect(bar.x, _smaller(bar.y, field.y + field.height - Px(Float(2))), bar.width, 2), this.style:curve(1));
+		bar Rect = Rect(field.x + width * Float(i - 1) + 1, field.y + field.height - height, _larger(1, width - 2), height);
+		d!rect(bar, this.style:curve(1):fade(0.75));
+		d!rect(Rect(bar.x, _smaller(bar.y, field.y + field.height - 2), bar.width, 2), this.style:curve(1));
 	}
 	return d;
 }
 
 // The number of the column of `count` that holds `at`, counted from 1.
 Int _columnAt(field Rect, at Point, count Int) =>
-	math$min(math$max(Int.truncate(math$floor((at.x - field.x) / field.width * Float(count))) + 1, Int(1)), count);
+	math$min(math$max(Int.truncate(math$floor((at.x - field.x) / field.width * Float(count))) + 1, 1), count);
 
 // Sets each bar between two places of the pointer to the height of the line
 // between them.
@@ -78,7 +78,7 @@ Unit _stroke(this MultiSlider[S DisplayStyle], field Rect, from Point, to Point)
 	last Int = _columnAt(field, to, count);
 	loop(math$min(first, last), math$max(first, last)) {
 		(i);
-		part Float = Float(1);
+		part Float(1);
 		if(~(first == last)) {
 			part = Float(i - first) / Float(last - first);
 		}
@@ -116,8 +116,8 @@ type StepSequencer[S DisplayStyle] = struct {
 
 /// The grid has at least one row and one column.
 StepSequencer[S](rows Int, columns Int, style S DisplayStyle) {
-	down Int = math$max(rows, Int(1));
-	across Int = math$max(columns, Int(1));
+	down Int = math$max(rows, 1);
+	across Int = math$max(columns, 1);
 	return init{ rows = down; columns = across; steps = List(down * across, Float(0)); playing = Int(0); beat = Int(4); style; changed = Bool(false); _drag = Draggable(); _paint = Float(0); _tuned = Int(0); _touched = List(down * across, Bool(false)); }
 }
 StepSequencer[AudioStyle](rows Int, columns Int) => StepSequencer(rows, columns, AudioStyle());
@@ -147,7 +147,7 @@ Drawn draw(this StepSequencer[S DisplayStyle], size Size, input Input) mut {
 		this._touched = List(this.steps:size(), Bool(false));
 		this._tuned = Int(0);
 		this._paint = Float(0);
-		if(this.steps[pressed] == Float(0)) {
+		if(this.steps[pressed] == 0.0) {
 			this._paint = Float(1);
 		}
 		if(input:modifiers().shift) {
@@ -161,27 +161,27 @@ Drawn draw(this StepSequencer[S DisplayStyle], size Size, input Input) mut {
 	moves Bool = ~(drag.moved.x.value == 0.0 and drag.moved.y.value == 0.0);
 	if(moves and 0 < this._tuned) {
 		tuned Int = this._tuned;
-		this!_put(tuned, _between(this.steps[tuned] - drag.moved.y.value / 100.0, Float(0.05), Float(1)));
+		this!_put(tuned, _between(this.steps[tuned] - drag.moved.y.value / 100.0, 0.05, 1.0));
 	}
 	if(moves and this._tuned == 0) {
 		// The steps between the two places, a third of a step apart.
 		parts Int = Int.truncate(_apart(from, drag.at) / 50.0) + 1;
-		parts = math$min(parts, Int(200));
+		parts = math$min(parts, 200);
 		paint Float = this._paint;
 		loop(parts) {
 			(i);
 			step Int = this:_stepAt(r, from + drag.moved * (Float(i) / Float(parts)));
-			if(~(this.steps[step] == Float(0)) == (paint == Float(0))) {
+			if(~(this.steps[step] == 0.0) == (paint == 0.0)) {
 				this!_put(step, paint);
 			}
 		}
 	}
-	over Int = Int(0);
+	over Int(0);
 	if(input:over(r)) {
 		over = this:_stepAt(r, input:pointer());
 		turned Float = input:scrolled().y.value / 48.0;
-		if(~(turned == Float(0)) and Float(0) < this.steps[over]) {
-			this!_put(over, _between(this.steps[over] - turned * 0.05, Float(0.05), Float(1)));
+		if(~(turned == 0.0) and 0.0 < this.steps[over]) {
+			this!_put(over, _between(this.steps[over] - turned * 0.05, 0.05, 1.0));
 		}
 	}
 	width Px = size.width / Float(this.columns);
@@ -195,16 +195,16 @@ Drawn draw(this StepSequencer[S DisplayStyle], size Size, input Input) mut {
 		cell Rect = Rect(width * Float(column - 1), height * Float(row - 1), width, height):inset(1.5);
 		ground Color = this.style:grid();
 		if(1 < this.beat and ~(math$mod(column - 1, this.beat) == 0)) {
-			ground = ground:fade(Float(0.6));
+			ground = ground:fade(0.6);
 		}
 		if(i == over) {
-			ground = this.style:grid():fade(Float(1.25));
+			ground = this.style:grid():fade(1.25);
 		}
 		d!rect(cell, Radii(3), ground);
 		value Float = this.steps[i];
-		if(Float(0) < value) {
-			d!rect(cell, Radii(3), this.style:curve(1):fade(Float(0.3)));
-			d!rect(Rect(cell.x, cell.y + cell.height * (Float(1) - value), cell.width, cell.height * value), Radii(3), this.style:curve(1));
+		if(0.0 < value) {
+			d!rect(cell, Radii(3), this.style:curve(1):fade(0.3));
+			d!rect(Rect(cell.x, cell.y + cell.height * (1.0 - value), cell.width, cell.height * value), Radii(3), this.style:curve(1));
 		}
 		if(column == this.playing) {
 			d!border(cell, Radii(3), 1.5, this.style:grip(State{ on = true; }));
@@ -214,7 +214,7 @@ Drawn draw(this StepSequencer[S DisplayStyle], size Size, input Input) mut {
 }
 
 Int _stepAt(this StepSequencer[S DisplayStyle], r Rect, at Point) {
-	row Int = math$min(math$max(Int.truncate(math$floor(at.y / r.height * Float(this.rows))) + 1, Int(1)), this.rows);
+	row Int = math$min(math$max(Int.truncate(math$floor(at.y / r.height * Float(this.rows))) + 1, 1), this.rows);
 	return (row - 1) * this.columns + _columnAt(r, at, this.columns);
 }
 
@@ -270,8 +270,8 @@ Drawn draw(this ModMatrix[S DisplayStyle], size Size, input Input) mut {
 	if(~this._turn.drag.dragging) {
 		// The cell under the press, or else under the pointer, which may have moved
 		// on since the press.
-		over Int = Int(0);
-		pressed Int = Int(0);
+		over Int(0);
+		pressed Int(0);
 		loop(this.amounts:size()) {
 			(i);
 			r Rect = this:_cellAt(i, width, height);
@@ -294,41 +294,41 @@ Drawn draw(this ModMatrix[S DisplayStyle], size Size, input Input) mut {
 	d!cursor(table, Cursor.upDown);
 	if(0 < cell) {
 		before Float = this.amounts[cell];
-		next Float = this._turn!follow((before + 1.0) / 2.0, Float(0.5), Float(0), Px(Float(200)), Bool(true), this:_cellAt(cell, width, height), input, Bool(false)) * 2.0 - 1.0;
-		if(Float(0.000001) < math$abs(next - before)) {
+		next Float = this._turn!follow((before + 1.0) / 2.0, 0.5, 0.0, 200, true, this:_cellAt(cell, width, height), input, false) * 2.0 - 1.0;
+		if(0.000001 < math$abs(next - before)) {
 			this.amounts[cell] = next;
 			this.changed = Bool(true);
 		}
 	}
 	loop(columns) {
 		(i);
-		d!_label(this.style, this.targets[i], Point(width * (Float(i) + 0.5), height / Float(2)), Float(0.7));
+		d!_label(this.style, this.targets[i], Point(width * (Float(i) + 0.5), height / 2.0), 0.7);
 	}
 	loop(this.sources:size()) {
 		(i);
-		d!_label(this.style, this.sources[i], Point(width / Float(2), height * (Float(i) + 0.5)), Float(0.7));
+		d!_label(this.style, this.sources[i], Point(width / 2.0, height * (Float(i) + 0.5)), 0.7);
 	}
 	loop(this.amounts:size()) {
 		(i);
 		r Rect = this:_cellAt(i, width, height):inset(1);
 		amount Float = this.amounts[i];
-		d!rect(r, Radii(2), this.style:grid():fade(Float(0.6)));
-		half Px = r.width / Float(2);
+		d!rect(r, Radii(2), this.style:grid():fade(0.6));
+		half Px = r.width / 2.0;
 		along Px = half * math$abs(amount);
 		left Px = r.x + half;
-		if(amount < Float(0)) {
+		if(amount < 0.0) {
 			left = left - along;
 		}
-		number Int = Int(1);
-		if(amount < Float(0)) {
+		number Int(1);
+		if(amount < 0.0) {
 			number = Int(2);
 		}
-		d!rect(Rect(left, r.y, along, r.height), this.style:curve(number):fade(Float(0.6)));
+		d!rect(Rect(left, r.y, along, r.height), this.style:curve(number):fade(0.6));
 		if(i == cell) {
 			d!border(r, Radii(2), 1, this.style:grip(State{ on = true; }));
 		}
-		if(i == cell or ~(amount == Float(0))) {
-			d!_label(this.style, decimal(amount * 100.0, Int(0)), Point(r.x + half, r.y + r.height / Float(2)), Float(1));
+		if(i == cell or ~(amount == 0.0)) {
+			d!_label(this.style, decimal(amount * 100.0, 0), Point(r.x + half, r.y + r.height / 2.0), 1.0);
 		}
 	}
 	return d;

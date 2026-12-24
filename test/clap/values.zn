@@ -51,7 +51,7 @@ Unit listParameters(this Session) mut {
 	this!check(Int(this._host!_parameterId(second)) == 3 and String(this._host!_parameterName(second)) == "Mode" and String(this._host!_parameterModule(second)) == "Extra" and Float(this._host!_parameterMax(second)) == 4.0, "the host reads the second parameter");
 	this!check(Int(this._host!_parameterFlags(first)) == 32 and Int(this._host!_parameterFlags(second)) == 1, "the first parameter is automatable and the second is stepped");
 	this!check(this!_value(7) == 0.5 and this!_value(3) == 0.0, "the host reads the default values");
-	this!check(String(this._host!_toText(@primitives$I64(7), @primitives$F64(0.25))) == "0.25" and String(this._host!_toText(@primitives$I64(3), @primitives$F64(2.75))) == "2" and String(this._host!_toText(@primitives$I64(3), @primitives$F64(~Float(0.5)))) == "0", "a stepped parameter's text is a whole number");
+	this!check(String(this._host!_toText(@primitives$I64(7), @primitives$F64(0.25))) == "0.25" and String(this._host!_toText(@primitives$I64(3), @primitives$F64(2.75))) == "2" and String(this._host!_toText(@primitives$I64(3), @primitives$F64(~0.5))) == "0", "a stepped parameter's text is a whole number");
 	this!check(Float(this._host!_fromText(@primitives$I64(7), @primitives$String("0.75"))) == 0.75 and Float(this._host!_fromText(@primitives$I64(7), @primitives$String("loud"))) == Float(0) - 1.0, "the plugin reads a number and refuses another text");
 	this!_end();
 	return Unit();
@@ -94,7 +94,7 @@ Unit activeValues(this Session) mut {
 	this!check(this!_value(7) == 1.0, "the host reads an edit before the next block");
 	this!check(this!_process(4) and this!_reports(1.0) and this!_holds(0, 1.0, 0.0), "the next block reports the edit and follows it");
 	this!_turn(0.75);
-	this!_automate(1, 7, Float(1) / Float(0));
+	this!_automate(1, 7, Float(1) / 0.0);
 	this!_automate(2, 7, 0.5);
 	this!check(this!_process(4) and this!_reports(0.75) and this!_holds(1, 0.75, 0.0) and this!_holds(2, 0.5, 0.0) and this!_value(7) == 0.5, "the host's value replaces an edit from its event's frame on, and an infinite one is left alone");
 	this!_idle();
@@ -136,35 +136,35 @@ Unit _refuse(this Session, refuses Bool) mut {
 Unit refusedReports(this Session) mut {
 	this!_begin();
 	this!_turn(0.75);
-	this!_refuse(Bool(true));
+	this!_refuse(true);
 	this!_flush();
-	this!_refuse(Bool(false));
+	this!_refuse(false);
 	this!_flush();
 	this!check(this!_reports(0.75), "an inactive plugin reports a refused edit again");
 	this!_turn(0.25);
-	this!_refuse(Bool(true));
+	this!_refuse(true);
 	this!check(Bool(this._host!_activate()) and this!_process(4) and this!_holds(0, 0.25, 0.0) and this!_reportsNothing(), "the DSP follows an edit whose report waits");
-	this!_refuse(Bool(false));
+	this!_refuse(false);
 	this!check(this!_process(4) and this!_reports(0.25), "the next block reports the refused edit");
 	this!check(this!_process(4) and this!_reportsNothing(), "a report that the host took does not come back");
 	this!_turn(0.5);
-	this!_refuse(Bool(true));
+	this!_refuse(true);
 	this!check(this!_process(4), "the first report waits");
 	this!_turn(1.0);
 	this!check(this!_process(4), "a second report of the parameter waits");
-	this!_refuse(Bool(false));
+	this!_refuse(false);
 	this!check(this!_process(4) and this!_reports(1.0), "the plugin reports the last of two refused edits");
 	this!_turn(0.5);
-	this!_refuse(Bool(true));
+	this!_refuse(true);
 	this!_automate(0, 7, 0.3);
 	this!check(this!_process(4), "the host automates a parameter whose report waits");
-	this!_refuse(Bool(false));
+	this!_refuse(false);
 	this!check(this!_process(4) and this!_reportsNothing() and this!_holds(0, 0.3, 0.0), "the host's later value replaces a refused report");
 	this!check(Bool(this._host!_save()), "the plugin saves its values");
 	this!_turn(1.0);
-	this!_refuse(Bool(true));
+	this!_refuse(true);
 	this!check(this!_process(4) and Bool(this._host!_load()), "the host loads a state while a report waits");
-	this!_refuse(Bool(false));
+	this!_refuse(false);
 	this!check(this!_process(4) and this!_reportsNothing() and this!_holds(0, 0.3, 0.0), "a loaded state replaces a refused report");
 	this!_turn(1.0);
 	this!check(Bool(this._host!_load()) and this!_process(4) and this!_reportsNothing() and this!_tells("") and this!_holds(0, 0.3, 0.0), "a loaded state replaces an edit before the next block");
@@ -205,7 +205,7 @@ Bool _tells(this Session, events String) mut => String(this._host!_told()) == ev
 /// A frame in which the main widget's height is `height`, by which the tests
 /// act as the user.
 Unit _act(this Session, height Int) mut {
-	this._host!_frame(@primitives$I64(Int(1)), @primitives$I64(height));
+	this._host!_frame(@primitives$I64(1), @primitives$I64(height));
 	return Unit();
 }
 
@@ -225,21 +225,21 @@ Unit gestures(this Session) mut {
 	this!_act(3);
 	this!check(this!_process(4) and this!_tells("ve"), "the gesture ends after the drag's last edit");
 	this!_act(2);
-	this!_refuse(Bool(true));
+	this!_refuse(true);
 	this!check(this!_process(4), "the host refuses the start of a gesture");
 	this!_turn(0.25);
 	this!check(this!_process(4), "the host refuses the edit too");
 	this!_act(3);
-	this!_refuse(Bool(false));
+	this!_refuse(false);
 	this!check(this!_process(4) and this!_tells("bve") and this!_reports(0.25), "the next block sends the whole gesture");
 	this!check(this!_process(4) and this!_tells(""), "no block repeats it");
 	this!_act(2);
 	this!check(this!_process(4) and this!_tells("b"), "the user takes hold of the knob");
-	this!_refuse(Bool(true));
+	this!_refuse(true);
 	this!_act(3);
 	this!check(this!_process(4), "the host refuses the end of the gesture");
 	this!_act(2);
-	this!_refuse(Bool(false));
+	this!_refuse(false);
 	this!check(this!_process(4) and this!_tells("eb"), "the old gesture ends before the next one starts");
 	this!_act(3);
 	this!check(this!_process(4) and this!_tells("e"), "the next gesture ends too");
@@ -281,7 +281,7 @@ Unit playedNotes(this Session) mut {
 Unit readings(this Session) mut {
 	this!_begin();
 	this!_act(5);
-	this!check(this!_value(7) == Float(~1), "an inactive plugin has no readings");
+	this!check(this!_value(7) == ~1.0, "an inactive plugin has no readings");
 	this!check(Bool(this._host!_activate()), "the plugin activates");
 	this!_act(4);
 	this!check(this!_process(4), "the DSP plays a note");
@@ -289,7 +289,7 @@ Unit readings(this Session) mut {
 	this!check(this!_value(7) == 1002.5, "the main widget reads the DSP's number of the last block");
 	this._host!_deactivate();
 	this!_act(5);
-	this!check(this!_value(7) == Float(~1), "the readings end with the audio");
+	this!check(this!_value(7) == ~1.0, "the readings end with the audio");
 	this!_end();
 	return Unit();
 }

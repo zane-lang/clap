@@ -19,7 +19,7 @@ Gain.vendor String("The Zane Authors");
 Gain.url String("https://github.com/zane-lang/clap");
 Gain.version String("0.1.0");
 Gain.description String("Sets the volume of a stereo signal");
-Gain.features List([String("audio-effect"), String("utility"), String("stereo")]);
+Gain.features List(["audio-effect", "utility", "stereo"], String);
 Gain.inputs Int(2);
 Gain.outputs Int(2);
 Gain.notes Bool(false);

@@ -12,5 +12,5 @@ type Note = struct {
 	velocity Float;
 }
 
-Note(key Int, velocity Float) => Note(key, Int(0), velocity);
+Note(key Int, velocity Float) => Note(key, 0, velocity);
 Note(key Int, channel Int, velocity Float) => init{ key; channel; velocity; }

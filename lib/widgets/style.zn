@@ -54,8 +54,8 @@ AudioStyle(theme Theme) => init{ base = DefaultStyle(theme); }
 Color face(this AudioStyle, state State) => this.base.theme.surface;
 Color mark(this AudioStyle, state State) => this.base.theme.ink;
 
-Box display(this AudioStyle) => Box{ padding = Insets(1); fill = Paint(this.base.theme.surface:fade(Float(0.6))); radii = Radii(this.base.theme.radius * Float(0.66)); borderWidth = 1; borderColor = this.base.theme.raised; }
-Color grid(this AudioStyle) => this.base.theme.raised:fade(Float(0.8));
+Box display(this AudioStyle) => Box{ padding = Insets(1); fill = Paint(this.base.theme.surface:fade(0.6)); radii = Radii(this.base.theme.radius * 0.66); borderWidth = 1; borderColor = this.base.theme.raised; }
+Color grid(this AudioStyle) => this.base.theme.raised:fade(0.8);
 
 /// The box of a display, with room around the axes of a `plot$Plot`.
 Box chart(this AudioStyle) {
@@ -87,10 +87,10 @@ Color grip(this AudioStyle, state State) {
 }
 
 Color level(this AudioStyle, decibels Float) {
-	if(~(decibels < Float(0))) {
+	if(~(decibels < 0.0)) {
 		return Color.rgb(235, 70, 60);
 	}
-	if(~(decibels < ~Float(12))) {
+	if(~(decibels < ~12.0)) {
 		return Color.rgb(235, 190, 60);
 	}
 	return Color.rgb(80, 200, 120);
