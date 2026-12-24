@@ -18,6 +18,7 @@ env:
   # clap-validator loads the example plugin and checks how it answers a host.
   CLAP_VALIDATOR_VERSION: 0.3.2
   CLAP_VALIDATOR_SHA256: 1476ed68f5657e76050e0c4f19790c02d819ecc62c35fd465059d21f05169cb1
+  CLAP_VALIDATOR_MACOS_SHA256: 3750f3729adfd8489f2b29019f7f2ed65ba71bf9d5049735f6a2ca0fccb18ffd
   CLAP_VALIDATOR_WINDOWS_SHA256: 68cdbe51c05489542b5420a870b7159b4cb352b5ce5c486f9bd8a9b49b75bdda
 
 jobs:
@@ -110,3 +111,55 @@ jobs:
           "$SYSTEMROOT/System32/tar.exe" -xf clap-validator.zip -C "$RUNNER_TEMP"
           rm clap-validator.zip
       - run: '"$RUNNER_TEMP/clap-validator.exe" validate templates/gain/out/host/gain.dll'
+
+  # The packages that a release tests on macOS, and the example plugin, which
+  # the template's own release script turns into a bundle. The host of
+  # `test/clap` opens an X11 or a Win32 window, so that package does not run.
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install zane
+        run: |
+          base="https://github.com/zane-lang/zane/releases/download/$ZANE_VERSION"
+          curl -fsSL --proto '=https' "$base/zane-macos-arm64" -o zane-macos-arm64
+          curl -fsSL --proto '=https' "$base/SHA256SUMS" -o SHA256SUMS
+          grep ' zane-macos-arm64$' SHA256SUMS | shasum -a 256 --check --strict
+          mkdir -p "$HOME/.local/bin"
+          install -m 755 zane-macos-arm64 "$HOME/.local/bin/zane"
+          rm zane-macos-arm64 SHA256SUMS
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install the pinned compiler
+        run: zane toolchain install "$(awk '$1 == "zane-version" { print $2 }' zane.coda)"
+      - run: zane test signal && zane test widgets
+      - name: Keep the images of failing golden checks
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: golden-actual-macos
+          path: test/**/*.actual.png
+          if-no-files-found: ignore
+      # The example plugin, which is also the template that `zane new` copies.
+      - run: zane build
+        working-directory: templates/gain
+      - name: Package the plugin as a release does
+        working-directory: templates/gain
+        env:
+          PACKAGE_DIR: out/package
+          TAG: v0.1
+        run: |
+          mkdir -p "$PACKAGE_DIR"
+          cp out/host/gain.dylib "$PACKAGE_DIR/"
+          bash .github/package-clap.sh
+          plutil -lint "$PACKAGE_DIR/gain.clap/Contents/Info.plist"
+          codesign --verify --strict "$PACKAGE_DIR/gain.clap"
+      - name: Install clap-validator
+        run: |
+          curl -fsSL --proto '=https' "https://github.com/free-audio/clap-validator/releases/download/$CLAP_VALIDATOR_VERSION/clap-validator-$CLAP_VALIDATOR_VERSION-macos-universal.tar.gz" -o clap-validator.tar.gz
+          echo "$CLAP_VALIDATOR_MACOS_SHA256  clap-validator.tar.gz" | shasum -a 256 --check --strict
+          tar -xzf clap-validator.tar.gz -C "$RUNNER_TEMP"
+          rm clap-validator.tar.gz
+      - run: '"$RUNNER_TEMP/binaries/clap-validator" validate templates/gain/out/package/gain.clap'
