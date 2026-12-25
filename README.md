@@ -41,7 +41,7 @@ Buttons, text fields, menus and layouts come from tessera's `gui`, and graphs of
 
 ## Your first plugin
 
-clap needs compiler v0.68 or later. `zane new` creates a project from the template [`templates/gain`](templates/gain), a plugin with a knob and a meter:
+clap needs compiler v0.72 or later. `zane new` creates a project from the template [`templates/gain`](templates/gain), a plugin with a knob and a meter:
 
 ```sh
 zane new https://github.com/zane-lang/clap gain
@@ -50,7 +50,7 @@ cd gain
 
 If `zane` does not know the command `new`, `zane self update` installs a version that has it. If the compiler is not installed, `zane new` prints the command that installs it.
 
-The project pins clap, and the versions of std and tessera that clap works with. It names std and tessera as `source`, so `zane` compiles them from source. `zane new` names the template's package `gain`, which is in `bin/gain/`, after the new directory, or after `--name`.
+The project pins clap, and the versions of std and tessera that clap works with. It names them as `release`, so a program that pins the same compiler links their prebuilt objects. For a plugin, `zane` compiles them from source, because a dynamic library cannot use those objects. `zane new` names the template's package `gain`, which is in `bin/gain/`, after the new directory, or after `--name`.
 
 The template's `plugin.zn` holds the plugin type `Gain`, `panel.zn` the main widget `Panel`, `dsp.zn` the DSP and `params.zn` the parameter.
 
@@ -83,7 +83,7 @@ The project has two GitHub Actions workflows, **Release minor** and **Release ma
 
 ## Building and testing
 
-clap builds with the [`zane`](https://github.com/zane-lang/zane) command; [`.github/workflows/test.yml`](.github/workflows/test.yml) shows how CI installs it. The `zane-version` row of `zane.coda` pins the compiler, and `zane` fetches the standard library and tessera from source. On Linux, a plugin needs the X11 development files. The tests also need a Vulkan driver and an X11 display. On a machine without a display, `xvfb-run` starts one. On Debian and Ubuntu:
+clap builds with the [`zane`](https://github.com/zane-lang/zane) command; [`.github/workflows/test.yml`](.github/workflows/test.yml) shows how CI installs it. The `zane-version` row of `zane.coda` pins the compiler, and `zane` fetches the releases of the standard library and tessera. On Linux, a plugin needs the X11 development files. The tests also need a Vulkan driver and an X11 display. On a machine without a display, `xvfb-run` starts one. On Debian and Ubuntu:
 
 ```sh
 sudo apt-get install libx11-dev libxcursor-dev libxrandr-dev libxext-dev mesa-vulkan-drivers xvfb

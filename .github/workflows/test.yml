@@ -1,6 +1,6 @@
 # Builds clap, runs its test packages and validates its example plugin. The
 # `zane` command installs the compiler that zane.coda pins and fetches std and
-# tessera from source.
+# tessera.
 name: Test
 
 on:
@@ -14,7 +14,7 @@ permissions:
 env:
   # The version of the `zane` command, which installs and runs the compiler.
   # The compiler's own version comes from the `zane-version` row of zane.coda.
-  ZANE_VERSION: v0.26
+  ZANE_VERSION: v0.29
   # clap-validator loads the example plugin and checks how it answers a host.
   CLAP_VALIDATOR_VERSION: 0.3.2
   CLAP_VALIDATOR_SHA256: 1476ed68f5657e76050e0c4f19790c02d819ecc62c35fd465059d21f05169cb1
