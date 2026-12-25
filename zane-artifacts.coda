@@ -1,0 +1,8 @@
+artifacts [
+    target url sha256
+    x86_64-linux-gnu https://github.com/zane-lang/clap/releases/download/v0.8/clap-x86_64-linux-gnu.tar.gz 582e8a00b74eb395b4cb345349cd999e5f2c0ed83f01c83f0bcdc1dead73d884
+    aarch64-linux-gnu https://github.com/zane-lang/clap/releases/download/v0.8/clap-aarch64-linux-gnu.tar.gz 3d8d03ed391d4c95f5df365bd077ec778e24200c1136e5c6f797d42c3ef7881b
+    aarch64-macos https://github.com/zane-lang/clap/releases/download/v0.8/clap-aarch64-macos.tar.gz 4dadcc1204174930e2efaaa2762cb4ca5adcd4191bb7e749344ad9b1194bc338
+    x86_64-macos https://github.com/zane-lang/clap/releases/download/v0.8/clap-x86_64-macos.tar.gz b37e6aa35c664798dc110367461cf452069ade13c6e5e5bde61aca47f0b6cadd
+    x86_64-windows-gnu https://github.com/zane-lang/clap/releases/download/v0.8/clap-x86_64-windows-gnu.tar.gz 8708a990e06572967be4aa5440848c0ef304c67c62fab5a4e089fe43a62a8fc3
+]
