@@ -41,7 +41,7 @@ Buttons, text fields, menus and layouts come from tessera's `gui`, and graphs of
 
 ## Your first plugin
 
-clap needs compiler v0.71 or later. `zane new` creates a project from the template [`templates/gain`](templates/gain), a plugin with a knob and a meter:
+clap needs compiler v0.72 or later. `zane new` creates a project from the template [`templates/gain`](templates/gain), a plugin with a knob and a meter:
 
 ```sh
 zane new https://github.com/zane-lang/clap gain
